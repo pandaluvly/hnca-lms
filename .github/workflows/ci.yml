@@ -272,6 +272,8 @@ jobs:
       # Qdrant service container của job này — `rag-knowledge-documents.qdrant.integration.spec.ts`
       # tự tạo rồi xoá collection, chạy trước bước CHAOS-QDRANT-01 tạo collection rỗng.
       TEST_QDRANT_URL: http://localhost:6333
+      # Runner 8GB chỉ cho Node khoảng 2GB heap, `tsc` của api cần hơn thế.
+      NODE_OPTIONS: --max-old-space-size=4096
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
