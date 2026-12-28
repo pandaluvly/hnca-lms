@@ -14,10 +14,8 @@ name: CI
 #   1. `paths-ignore` cấp workflow — commit docs-only không chạy gì cả.
 #   2. bước lọc `dorny/paths-filter` (trong job `rao-cung`) + `if:` cấp job — commit code chỉ
 #      chạy job của app bị đụng.
-# Repo PRIVATE, không bật được branch protection (GitHub API trả 403
-# "Upgrade to GitHub Pro") ⇒ KHÔNG có required status check nào để treo
-# "pending" khi workflow bị skip theo `paths-ignore`. Kiểm lại điều này nếu
-# repo chuyển public hoặc lên Pro.
+# Nếu đặt required status check cho `main`: PR chỉ sửa docs không chạy workflow này,
+# nên check bắt buộc của nó sẽ treo ở trạng thái "pending".
 on:
   pull_request:
     paths-ignore: &docs_only
