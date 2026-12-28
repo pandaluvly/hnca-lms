@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Dạy buổi học</title>
+  <style>
+    :root { color-scheme: light dark; --bg: #f8fafc; --fg: #0f172a; --muted: #475569; --card: #ffffff; --line: #cbd5e1; --accent: #1d4ed8; --danger: #b91c1c; --ok: #15803d; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #0b1220; --fg: #e2e8f0; --muted: #94a3b8; --card: #111a2e; --line: #28344d; --accent: #60a5fa; --danger: #fca5a5; --ok: #86efac; } }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { max-width: 640px; margin: 0 auto; padding: 24px 16px; }
+    h1 { font-size: 1.25rem; margin: 0 0 8px; }
+    h2 { font-size: 1rem; margin: 0 0 8px; }
+    p { margin: 0 0 12px; }
+    button, a.button { min-height: 44px; padding: 0 16px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent); color: #fff; font: inherit; cursor: pointer; display: inline-flex; align-items: center; text-decoration: none; }
+    button.secondary { background: transparent; color: var(--accent); }
+    button:disabled { opacity: .6; cursor: default; }
+    #status { color: var(--muted); }
+    #status.error { color: var(--danger); }
+    #notice { color: var(--muted); font-size: .875rem; }
+    .panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-top: 16px; }
+    ul { margin: 0; padding-left: 20px; }
+    li { margin: 4px 0; }
+    .in-room { color: var(--ok); }
+    #cohost-list button { min-height: 36px; margin-left: 8px; }
+    .left-room { color: var(--muted); }
+    #host-key-value { font: 600 1.5rem/1.2 ui-monospace, monospace; letter-spacing: .08em; margin: 12px 0; word-break: break-all; }
+    #host-key-note, .hint { color: var(--muted); font-size: .875rem; }
+    /* Khi đã vào phòng, giao diện Zoom chiếm cả màn hình: danh sách và host key thu thành một ngăn kéo nổi ở góc trên bên phải,
+       chừa góc dưới bên phải cho thanh công cụ của Zoom. Thu lại chỉ còn nhãn ngắn "Danh sách" cùng nút Ẩn, rộng tối đa 200px; nút Ẩn giấu cả ngăn kéo. */
+    #zoom-day-root.in-meeting { position: fixed; z-index: 2147483000; top: 0; right: 0; width: fit-content; max-width: 200px; max-height: 70vh; margin: 0; padding: 0; overflow: auto; border: 1px solid var(--line); border-radius: 0 0 0 12px; background: var(--bg); }
+    #zoom-day-root.in-meeting.open { width: min(360px, 100vw); max-width: min(360px, 100vw); padding: 0 12px 12px; }
+    #zoom-day-root.in-meeting:not(.open) > :not(#drawer-bar) { display: none; }
+    #drawer-bar { display: none; gap: 4px; align-items: center; }
+    #zoom-day-root.in-meeting #drawer-bar { display: flex; }
+    #drawer-toggle { min-height: 44px; padding: 0 14px; border-radius: 22px; flex: 1 1 auto; white-space: nowrap; }
+    #drawer-hide { min-width: 44px; padding: 0 12px; border-radius: 22px; }
+    #drawer-restore { position: fixed; z-index: 2147483000; top: 0; right: 0; min-width: 44px; justify-content: center; padding: 0; border-radius: 0 0 0 12px; opacity: .7; }
+  </style>
+</head>
+<body>
+  <main id="zoom-day-root">
+    <div id="drawer-bar">
+      <button id="drawer-toggle" type="button" class="secondary" aria-expanded="false" aria-label="Danh sách trong phòng và host key">Danh sách</button>
+      <button id="drawer-hide" type="button" class="secondary" aria-label="Ẩn danh sách trong phòng và host key">Ẩn</button>
+    </div>
+    <h1>Bắt đầu dạy</h1>
+    <p id="status" role="status" aria-live="polite"></p>
+    <p id="notice" role="note"></p>
+    <p><button id="retry" type="button" hidden>Thử lại</button> <a id="login-link" class="button" href="/dang-nhap" hidden>Đăng nhập lại</a> <a class="button secondary" href="/giang-vien">Về trang giảng viên</a></p>
+
+    <section class="panel" id="presence-panel" aria-labelledby="presence-title" hidden>
+      <h2 id="presence-title">Đang trong phòng: <span id="presence-count">0</span></h2>
+      <ul id="presence-matched"></ul>
+      <div id="presence-staff-block" hidden>
+        <h2 style="margin-top:12px">Trợ giảng và kỹ thuật viên</h2>
+        <ul id="presence-staff"></ul>
+      </div>
+      <div id="presence-unmatched-block" hidden>
+        <h2 style="margin-top:12px">Chưa khớp ghi danh</h2>
+        <p class="hint">Tên dưới đây do người vào phòng tự đặt, hệ thống không gán họ cho học viên nào.</p>
+        <ul id="presence-unmatched"></ul>
+      </div>
+    </section>
+
+    <section class="panel" id="cohost-panel" aria-labelledby="cohost-title" hidden>
+      <h2 id="cohost-title">Đồng chủ trì</h2>
+      <p class="hint" id="cohost-note"></p>
+      <ul id="cohost-list"></ul>
+    </section>
+
+    <section class="panel" id="hostkey-panel" aria-labelledby="hostkey-title" hidden>
+      <h2 id="hostkey-title">Host key dự phòng</h2>
+      <p id="host-key-note"></p>
+      <button id="host-key-toggle" type="button" class="secondary">Hiện host key</button>
+      <p id="host-key-value" hidden></p>
+    </section>
+  </main>
+  <button id="drawer-restore" type="button" aria-label="Hiện danh sách trong phòng và host key" hidden>&#9776;</button>
+  <div id="zmmtg-root"></div>
+
+  <script src="/zoom/sdk/lib/vendor/react.min.js"></script>
+  <script src="/zoom/sdk/lib/vendor/react-dom.min.js"></script>
+  <script src="/zoom/sdk/lib/vendor/redux.min.js"></script>
+  <script src="/zoom/sdk/lib/vendor/react-redux.min.js"></script>
+  <script src="/zoom/sdk/lib/vendor/redux-thunk.min.js"></script>
+  <script src="/zoom/sdk/lib/vendor/lodash.min.js"></script>
+  <script src="/zoom/sdk/zoom-meeting-6.5.0.min.js"></script>
+  <script src="/zoom/day.js"></script>
+</body>
+</html>

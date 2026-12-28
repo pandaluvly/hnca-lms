@@ -1,0 +1,67 @@
+{
+  "$description": "Motion, chế độ Giảm chuyển động. \"reduced\" dùng khi prefers-reduced-motion. Figma \"Panda DS — Mẫu\" gAXpIooe6vAGpVNPFjT4vN. Sinh tự động — KHÔNG sửa tay, sửa ở Figma rồi xuất lại.",
+  "motion": {
+    "duration-fast": {
+      "$type": "duration",
+      "$value": {
+        "value": 0,
+        "unit": "ms"
+      }
+    },
+    "duration-base": {
+      "$type": "duration",
+      "$value": {
+        "value": 0,
+        "unit": "ms"
+      }
+    },
+    "duration-slow": {
+      "$type": "duration",
+      "$value": {
+        "value": 120,
+        "unit": "ms"
+      }
+    },
+    "duration-scene-max": {
+      "$type": "duration",
+      "$value": {
+        "value": 120,
+        "unit": "ms"
+      }
+    },
+    "easing-standard": {
+      "$type": "cubicBezier",
+      "$value": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
+      ]
+    },
+    "easing-enter": {
+      "$type": "cubicBezier",
+      "$value": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
+      ]
+    },
+    "easing-exit": {
+      "$type": "cubicBezier",
+      "$value": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
+      ]
+    },
+    "delay-tooltip": {
+      "$type": "duration",
+      "$value": {
+        "value": 500,
+        "unit": "ms"
+      }
+    }
+  }
+}

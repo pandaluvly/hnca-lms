@@ -1,0 +1,67 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+
+  // Thay khối regex S-6 cũ trong `scripts/verify-design.sh` (SPEC-web-ui §9.2 —
+  // cấm code chết). Lý do đổi, KHÔNG phải sở thích công cụ: bản regex đi qua 3
+  // vòng review độc lập và vòng nào cũng lộ kẽ mới (template literal, block
+  // comment giữa dòng, inline type import, `export async function`, export trải
+  // nhiều dòng). Nguyên nhân gốc là dùng regex làm thay một trình phân tích cú
+  // pháp TypeScript — viết regex vòng 4 là lặp lại đúng sai lầm đó.
+  //
+  // knip đọc AST + module graph nên bắt được cả re-export, barrel file, dynamic
+  // import; và nó soi CẢ `app/` lẫn `lib/`, trong khi S-6 chỉ quét
+  // `components/**/*.tsx`. Lần chạy đầu đã lòi ra 4 export chết mà S-6 chưa từng
+  // nhìn tới.
+  //
+  // Chạy: `pnpm exec knip` (từ `apps/web`), hoặc gián tiếp qua
+  // `bash scripts/verify-design.sh`.
+
+  // Next.js app router: plugin `next` của knip tự nhận app/**/{page,layout,route}.
+  // Riêng TEST thì phải khai tay, vì script `test` gọi
+  // `tsx --test $(find lib -name '*.spec.ts')` chứ không qua một test runner mà
+  // knip nhận diện được. Thiếu dòng này thì spec bị coi là file chết, KÉO THEO
+  // mọi export chỉ được spec dùng cũng bị báo chết oan — đã trúng thật với
+  // `STARTING_WINDOW_MINUTES` ở lần chạy đầu.
+  //
+  // `.spec.ts*` (không phải `.spec.ts`) vì từ 2026-09-08 có spec `.tsx` —
+  // `lib/use-sign-out.spec.tsx` render React thật. Glob cũ bỏ sót nó ⇒ knip coi
+  // là file chết ⇒ S-6 đỏ, đúng cái bẫy ghi ngay trên.
+  //
+  // `test/**` là hạ tầng, không phải file chết: `test/setup.ts` được nạp bằng
+  // `node --import` trên dòng lệnh (script `test`), tức KHÔNG có import nào từ
+  // source trỏ tới nó — knip không thể lần ra bằng module graph.
+  //
+  // `**/*.spec.ts*` chứ KHÔNG liệt kê từng thư mục (`app/**`, `components/**`,
+  // `lib/**`). Bản liệt kê đã thử và ĐỎ ngay: knip báo "Refine entry pattern (no
+  // matches)" cho `app/**` và `components/**` vì hai chỗ đó chưa có spec nào —
+  // tức mỗi lần thêm thư mục test mới lại phải sửa file này, và quên thì S-6 đỏ
+  // vì một lý do chẳng liên quan gì tới code chết. Một pattern phủ hết thì không
+  // bao giờ lệch với runner.
+  //
+  // `test/**` là hạ tầng, không phải file chết: `test/setup.ts` được nạp bằng
+  // `node --import` trên dòng lệnh, tức KHÔNG có import nào từ source trỏ tới nó
+  // — knip không thể lần ra bằng module graph.
+  "entry": ["**/*.spec.ts*", "scripts/**", "test/**"],
+
+  // `.css` nằm trong `project` là CÓ CHỦ ĐÍCH: Tailwind v4 được nạp bằng
+  // `@import "tailwindcss"` trong `app/globals.css`, không bằng một import
+  // TS/JS nào. Bỏ `.css` ra thì knip không lần theo được và báo `tailwindcss`
+  // là devDependency chết — sai, và "sửa" bằng cách gỡ nó đi sẽ làm vỡ build.
+  "project": [
+    "app/**/*.{ts,tsx,css}",
+    "components/**/*.{ts,tsx}",
+    "lib/**/*.{ts,tsx}",
+    "test/**/*.{ts,tsx}"
+  ],
+
+  // `eslint` đứng ở devDependencies của package GỐC monorepo (pnpm workspace),
+  // không ở apps/web. knip chạy trong phạm vi apps/web nên không thấy — không
+  // phải thiếu thật. ĐỪNG "sửa" bằng cách thêm eslint vào apps/web/package.json:
+  // làm vậy là dựng hai bản eslint song song trong cùng một workspace.
+  "ignoreBinaries": ["eslint"],
+
+  // `axe-core` được `scripts/ui-audit.mjs` (ở gốc repo, ADR-006) nạp bằng `createRequire(...).resolve()` từ package này, và
+  // module đòi nó phải là devDependency TRỰC TIẾP, ghim đúng một phiên bản. knip không thấy đường nạp đó (không có `import`),
+  // và `e2e/` không nằm trong `project` ở trên nên import ở `e2e/ui-audit.e2e.ts` cũng không được tính.
+  "ignoreDependencies": ["axe-core"]
+}

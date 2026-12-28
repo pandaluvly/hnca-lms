@@ -1,0 +1,1804 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  schemas  = ["he_thong", "lop_hoc", "dang_ky", "ho_tro"]
+}
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["multiSchema"]
+}
+
+// ============================================================================
+// SCHEMA: he_thong (18 Models)
+// ============================================================================
+
+model NguoiDung {
+  id           BigInt    @id @default(autoincrement()) @map("id")
+  authUserId   String?   @unique @map("auth_user_id")
+  email        String    @map("email") // DDL-only invariant: uq_users_email_normalized ON (lower(trim(email)))
+  hoTen        String    @map("ho_ten")
+  avatarUrl    String?   @map("avatar_url")
+  sdt          String?   @map("sdt")
+  danhXung     String?   @map("danh_xung") // anh | chi; DDL CHECK nguoi_dung_danh_xung_check
+  isActive     Boolean   @default(true) @map("is_active")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  roles               UserRole[]
+  telegramAccount     TelegramAccount?
+  telegramLinkTokens  TelegramLinkToken[]
+  chatMemberships     TelegramChatMembership[]
+  botInteractions     BotInteraction[]
+  auditLogs           AuditLog[]
+  enrollments         Enrollment[]
+  trainerAssignments  TrainerAssignment[]
+  attendanceRecords   AttendanceRecord[]
+  scheduleChanges     SessionScheduleChange[]
+  deferralsApproved   EnrollmentDeferral[]
+  creditApproved      EnrollmentCreditMapping[]
+  reviewsWritten      SubmissionReview[]
+  feedbackTemplates   QuickFeedbackTemplate[]
+  escalationTickets   EscalationTicket[]
+  escalationsAssigned EscalationTicket[]       @relation("AssignedMentor")
+  escalationMessages  EscalationMessage[]
+  formParticipations  FormParticipation[]
+  formResponses       FormResponse[]
+  khaoSatLienHeCreated KhaoSatLienHe[]       @relation("KhaoSatLienHeUser")
+  khaoSatLienHeWithdrawn KhaoSatLienHe[]     @relation("KhaoSatLienHeWithdrawnBy")
+  chungNhanCap        ChungNhan[]           @relation("ChungNhanCapBy")
+  chungNhanThuHoi     ChungNhan[]           @relation("ChungNhanThuHoiBy")
+  hocBuXep            HocBu[]               @relation("HocBuXepBy")
+  hocBuHuy            HocBu[]               @relation("HocBuHuyBy")
+  orders              Order[]
+  couponRedemptions   CouponRedemption[]
+  matchedAllocations  PaymentAllocation[]
+  casesAssigned       PaymentReconciliationCase[] @relation("CaseAssignedTo")
+  casesResolved       PaymentReconciliationCase[] @relation("CaseResolvedBy")
+  refundsRequested    Refund[]                  @relation("RefundRequestedBy")
+  refundsApproved     Refund[]                  @relation("RefundApprovedBy")
+  tuitionCreditAccount TuitionCreditAccount?
+  uploadIntents       UploadIntent[]
+  notifications       Notification[]
+  notificationPreferences NotificationPreference[]
+  userDevices         UserDevice[]
+  birthdayProfile     UserBirthdayProfile?
+  telegramJoinRequests TelegramJoinRequest[]
+  telegramActionReceipts TelegramActionReceipt[]
+  assistantUsage      AssistantUsage[]
+  curriculumAccessGrants CohortCurriculumAccess[]
+  sessionStaffAssignments SessionStaff[] @relation("SessionStaffMember")
+  sessionStaffAssigned   SessionStaff[] @relation("SessionStaffAssigner")
+  defaultLeadCohorts     Cohort[]       @relation("CohortDefaultLead")
+  defaultAssistantCohorts Cohort[]      @relation("CohortDefaultAssistant")
+  defaultTechnicianCohorts Cohort[]     @relation("CohortDefaultTechnician")
+  zoomIntervalsAssigned  ZoomParticipantInterval[]
+  videoChaptersApproved  SessionVideoChapter[] @relation("VideoChapterApprover")
+  videoChaptersCreated   SessionVideoChapter[] @relation("VideoChapterCreator")
+
+  @@map("nguoi_dung")
+  @@schema("he_thong")
+}
+
+model UserRole {
+  id        BigInt    @id @default(autoincrement()) @map("id")
+  userId    BigInt    @map("user_id")
+  role      String    @map("role") // student, trainer, mentor, academic_admin, finance_admin, super_admin
+  grantedAt DateTime  @default(now()) @map("granted_at") @db.Timestamptz
+
+  user      NguoiDung @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, role])
+  @@map("user_roles")
+  @@schema("he_thong")
+}
+
+model TelegramAccount {
+  id               BigInt    @id @default(autoincrement()) @map("id")
+  userId           BigInt    @unique @map("user_id") // CONTRA-02 Delta Required
+  telegramUserId   BigInt    @unique @map("telegram_user_id")
+  telegramUsername String?   @map("telegram_username")
+  linkedAt         DateTime  @default(now()) @map("linked_at") @db.Timestamptz
+
+  user             NguoiDung @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("telegram_accounts")
+  @@schema("he_thong")
+}
+
+model AuditLog {
+  id           BigInt    @id @default(autoincrement()) @map("id")
+  actorId      BigInt?   @map("actor_id")
+  /// web | bot | zalo | mcp | worker (CHECK migration 044); NULL = dòng ghi trước 044.
+  kenh         String?   @map("kenh")
+  action       String    @map("action")
+  resourceType String    @map("resource_type")
+  resourceId   BigInt    @map("resource_id")
+  beforeState  Json?     @map("before_state")
+  afterState   Json?     @map("after_state")
+  reason       String?   @map("reason")
+  ipAddress    String?   @map("ip_address")
+  userAgent    String?   @map("user_agent")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  actor        NguoiDung? @relation(fields: [actorId], references: [id])
+
+  @@map("audit_logs")
+  @@schema("he_thong")
+}
+
+/**
+ * Mục 3+5 (`.ai/DC-be-thong-web-muc-3-5.md` §3, migration 018) — một dòng-chỉ-thêm cho MỖI câu hỏi gửi tới
+ * endpoint trợ lý web. KHÔNG lưu nội dung câu hỏi/trả lời (đó thuộc mục 6, ngoài phạm vi V1) —
+ * bảng này CHỈ đếm trần (30 câu/người/ngày, $10/ngày hệ thống) + log token/chi phí.
+ */
+model AssistantUsage {
+  id            BigInt   @id @default(autoincrement()) @map("id")
+  userId        BigInt   @map("user_id")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+  // Ngày Asia/Ho_Chi_Minh (không phải ngày UTC) — `AssistantUsageRepository` tính bằng offset
+  // cố định +7h (VN không DST), xem `vnDateString()` (`apps/api/src/modules/assistant/assistant.constants.ts`).
+  usageDay      DateTime @map("usage_day") @db.Date
+  steps         Int      @map("steps") @db.SmallInt
+  inputTokens   Int      @map("input_tokens")
+  outputTokens  Int      @map("output_tokens")
+  // Tránh float — 1 micro-USD = 0.000001 USD (contract §3).
+  costUsdMicros BigInt   @map("cost_usd_micros")
+  // CHECK ('ok' | 'step_limit' | 'upstream_error') ở DDL (migration 018) — Prisma không model
+  // enum CHECK constraint trực tiếp, giữ String ở tầng client, validate ở application.
+  outcome       String   @map("outcome")
+  // CHECK ('hoi_dap' | 'doc_bai') ở DDL (migration 047): câu hỏi Bé Thông hay một lượt "AI đọc giúp".
+  mucDich       String   @default("hoi_dap") @map("muc_dich")
+
+  user          NguoiDung @relation(fields: [userId], references: [id])
+
+  @@index([userId, usageDay])
+  @@index([usageDay])
+  @@map("assistant_usage")
+  @@schema("he_thong")
+}
+
+/**
+ * Migration 025, mở rộng 028 — câu hỏi và câu trả lời cuối của Bé Thông. Luồng nhóm khoá thêm theo
+ * `nguoi_hoi_id`; ràng buộc, độ dài và FK cascade nằm ở DDL; không khai `@relation`
+ * vì api không bao giờ include chúng.
+ */
+model AssistantTurn {
+  id          BigInt   @id @default(autoincrement()) @map("id")
+  userId      BigInt?  @map("user_id")
+  nguoiHoiId  BigInt?  @map("nguoi_hoi_id")
+  phamVi      String   @map("pham_vi")
+  cohortId    BigInt?  @map("cohort_id")
+  zaloChatId  String?  @map("zalo_chat_id")
+  phienId     String   @map("phien_id") @db.Uuid
+  vai         String   @map("vai")
+  kenh        String   @map("kenh")
+  noiDung     String   @map("noi_dung")
+  tepKey      String?  @map("tep_key")
+  tepMime     String?  @map("tep_mime")
+  tepTen      String?  @map("tep_ten")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([phienId])
+  @@map("assistant_turns")
+  @@schema("he_thong")
+}
+
+/** Object keys are kept here until R2 confirms deletion after a session or retention cleanup. */
+model AssistantAttachmentDeleteOutbox {
+  tepKey    String   @id @map("tep_key")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("tep_tro_ly_cho_xoa")
+  @@schema("he_thong")
+}
+
+model OutboxEvent {
+  id                 BigInt    @id @default(autoincrement()) @map("id")
+  eventId            String    @unique @map("event_id") @db.Uuid // App-generated UUIDv4
+  eventType          String    @map("event_type")
+  aggregateType      String    @map("aggregate_type")
+  aggregateId        BigInt    @map("aggregate_id")
+  payloadJson        Json      @map("payload_json")
+  correlationId      String?   @map("correlation_id")
+  schemaVersion      Int       @default(1) @map("schema_version")
+  occurredAt         DateTime  @default(now()) @map("occurred_at") @db.Timestamptz
+  publishedAt        DateTime? @map("published_at") @db.Timestamptz
+  nextAttemptAt      DateTime  @default(now()) @map("next_attempt_at") @db.Timestamptz
+  attempts           Int       @default(0) @map("attempts")
+  lastError          String?   @map("last_error")
+  // CONTRA-01 Delta Columns:
+  status             String    @default("pending") @map("status") // pending, processing, published, failed, dead_letter
+  leaseToken         String?   @map("lease_token") @db.Uuid
+  leaseExpiresAt     DateTime? @map("lease_expires_at") @db.Timestamptz
+  maxAttempts        Int       @default(5) @map("max_attempts")
+  deadLetterMetadata Json?     @map("dead_letter_metadata")
+
+  actionReceipts     TelegramActionReceipt[]
+  sessionReminders   TelegramSessionReminder[]
+  processedEvents    ConsumerProcessedEvent[]
+
+  // DDL-only partial index: idx_outbox_unprocessed ON (published_at, next_attempt_at) WHERE published_at IS NULL
+  @@map("outbox_events")
+  @@schema("he_thong")
+}
+
+model ConsumerProcessedEvent {
+  id           BigInt      @id @default(autoincrement()) @map("id")
+  consumerName String      @map("consumer_name")
+  eventId      String      @map("event_id") @db.Uuid
+  processedAt  DateTime    @default(now()) @map("processed_at") @db.Timestamptz
+
+  outboxEvent  OutboxEvent @relation(fields: [eventId], references: [eventId])
+
+  @@unique([consumerName, eventId])
+  @@map("consumer_processed_events")
+  @@schema("he_thong")
+}
+
+model Notification {
+  id                BigInt    @id @default(autoincrement()) @map("id")
+  userId            BigInt?   @map("user_id")
+  sourceEventId     String?   @map("source_event_id") @db.Uuid
+  type              String    @map("type")
+  title             String    @map("title")
+  body              String    @map("body")
+  dataJson          Json?     @map("data_json")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  readAt            DateTime? @map("read_at") @db.Timestamptz
+  targetType        String    @default("user") @map("target_type") // user, telegram_context
+  telegramContextId BigInt?   @map("telegram_context_id")
+
+  user              NguoiDung?       @relation(fields: [userId], references: [id])
+  telegramContext   TelegramContext? @relation(fields: [telegramContextId], references: [id], onDelete: Cascade)
+  deliveries        NotificationDelivery[]
+
+  // DDL-only index: uq_notifications_event_user, uq_notifications_event_context
+  @@map("notifications")
+  @@schema("he_thong")
+}
+
+model NotificationDelivery {
+  id             BigInt       @id @default(autoincrement()) @map("id")
+  notificationId BigInt       @map("notification_id")
+  channel        String       @map("channel") // telegram, web, push_ios, push_android, email
+  dedupeKey      String?      @unique @map("dedupe_key")
+  status         String       @default("pending") @map("status") // pending, sent, failed, skipped
+  attempts       Int          @default(0) @map("attempts")
+  nextRetryAt    DateTime?    @map("next_retry_at") @db.Timestamptz
+  sentAt         DateTime?    @map("sent_at") @db.Timestamptz
+  errorMessage   String?      @map("error_message")
+
+  notification   Notification @relation(fields: [notificationId], references: [id])
+
+  // DDL-only index: idx_deliveries_pending ON (status, next_retry_at) WHERE status = 'pending'
+  @@map("notification_deliveries")
+  @@schema("he_thong")
+}
+
+model UserDevice {
+  id         BigInt    @id @default(autoincrement()) @map("id")
+  userId     BigInt    @map("user_id")
+  platform   String    @map("platform") // ios, android, web_pwa
+  pushToken  String    @map("push_token")
+  isActive   Boolean   @default(true) @map("is_active")
+  lastSeenAt DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz
+
+  user       NguoiDung @relation(fields: [userId], references: [id])
+
+  @@map("user_devices")
+  @@schema("he_thong")
+}
+
+model NotificationPreference {
+  id                  BigInt    @id @default(autoincrement()) @map("id")
+  userId              BigInt    @map("user_id")
+  notificationType    String    @map("notification_type")
+  telegramEnabled     Boolean   @default(true) @map("telegram_enabled")
+  webEnabled          Boolean   @default(true) @map("web_enabled")
+  pushEnabled         Boolean   @default(true) @map("push_enabled")
+  emailEnabled        Boolean   @default(false) @map("email_enabled")
+  timezone            String    @default("Asia/Ho_Chi_Minh") @map("timezone")
+  quietHoursEnabled   Boolean   @default(false) @map("quiet_hours_enabled")
+  // NOT NULL ở DDL (007_bot_telegram_extensions.sql dòng 419-421) — Prisma
+  // trước B16 khai nhầm optional, gây drift nullability. `dbgenerated` khớp
+  // đúng literal default DDL, KHÔNG đổi giá trị/hành vi thật.
+  quietHoursStart     DateTime  @default(dbgenerated("'22:00:00'::time")) @map("quiet_hours_start") @db.Time
+  quietHoursEnd       DateTime  @default(dbgenerated("'07:00:00'::time")) @map("quiet_hours_end") @db.Time
+
+  user                NguoiDung @relation(fields: [userId], references: [id])
+
+  @@unique([userId, notificationType])
+  @@map("notification_preferences")
+  @@schema("he_thong")
+}
+
+model TelegramContext {
+  id                BigInt         @id @default(autoincrement()) @map("id")
+  telegramChatId    BigInt         @map("telegram_chat_id")
+  messageThreadId   BigInt         @default(0) @map("message_thread_id")
+  contextType       String         @map("context_type") // dm, cohort_group, forum_general, forum_session, staff_operations
+  cohortId          BigInt?        @map("cohort_id")
+  cohortSessionId   BigInt?        @map("cohort_session_id")
+  title             String?        @map("title")
+  isActive          Boolean        @default(true) @map("is_active")
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  cohort            Cohort?        @relation(fields: [cohortId], references: [id])
+  cohortSession     CohortSession? @relation(fields: [cohortSessionId], references: [id])
+  notifications     Notification[]
+
+  @@unique([telegramChatId, messageThreadId])
+  @@map("telegram_contexts")
+  @@schema("he_thong")
+}
+
+model TelegramLinkToken {
+  id                BigInt    @id @default(autoincrement()) @map("id")
+  tokenHash         String    @unique @map("token_hash")
+  userId            BigInt    @map("user_id")
+  expiresAt         DateTime  @map("expires_at") @db.Timestamptz
+  usedAt            DateTime? @map("used_at") @db.Timestamptz
+  usedByTelegramId  BigInt?   @map("used_by_telegram_id")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  user              NguoiDung @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("telegram_link_tokens")
+  @@schema("he_thong")
+}
+
+model TelegramChatMembership {
+  id               BigInt    @id @default(autoincrement()) @map("id")
+  userId           BigInt    @map("user_id")
+  telegramChatId   BigInt    @map("telegram_chat_id")
+  membershipStatus String    @map("membership_status") // pending_join, member, left, kicked, restricted
+  isAdmin          Boolean   @default(false) @map("is_admin")
+  joinedAt         DateTime  @default(now()) @map("joined_at") @db.Timestamptz
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  user             NguoiDung @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, telegramChatId])
+  @@map("telegram_chat_memberships")
+  @@schema("he_thong")
+}
+
+model TelegramUpdateReceipt {
+  updateId            BigInt    @id @map("update_id")
+  status              String    @default("processing") @map("status") // processing, completed, ignored, dead_letter
+  leaseToken          String    @default(dbgenerated("gen_random_uuid()")) @map("lease_token") @db.Uuid
+  leaseGeneration     BigInt    @default(1) @map("lease_generation")
+  processingStartedAt DateTime  @default(now()) @map("processing_started_at") @db.Timestamptz
+  lastHeartbeatAt     DateTime  @default(now()) @map("last_heartbeat_at") @db.Timestamptz
+  leaseExpiresAt      DateTime  @map("lease_expires_at") @db.Timestamptz
+  processedAt         DateTime? @map("processed_at") @db.Timestamptz
+  handlerName         String    @map("handler_name")
+  errorCode           String?   @map("error_code")
+  errorDetails        String?   @map("error_details")
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  // DDL-only partial index: idx_update_receipts_lease ON (status, lease_expires_at) WHERE status = 'processing'
+  @@map("telegram_update_receipts")
+  @@schema("he_thong")
+}
+
+model BotInteraction {
+  id                BigInt    @id @default(autoincrement()) @map("id")
+  userId            BigInt?   @map("user_id")
+  telegramUserId    BigInt    @map("telegram_user_id")
+  telegramChatId    BigInt    @map("telegram_chat_id")
+  messageThreadId   BigInt    @default(0) @map("message_thread_id")
+  interactionType   String    @map("interaction_type") // command, question_qa, tool_call, btvn_ack, escalation_trigger, system_event
+  intentClassified  String?   @map("intent_classified")
+  summaryContent    String    @map("summary_content")
+  promptTokens      Int       @default(0) @map("prompt_tokens")
+  completionTokens  Int       @default(0) @map("completion_tokens")
+  modelProvider     String?   @map("model_provider")
+  latencyMs         Int?      @map("latency_ms")
+  correlationId     String    @map("correlation_id")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  user              NguoiDung? @relation(fields: [userId], references: [id])
+
+  @@map("bot_interactions")
+  @@schema("he_thong")
+}
+
+model TelegramActionReceipt {
+  id             BigInt      @id @default(autoincrement()) @map("id")
+  actionKey      String      @unique @map("action_key")
+  consumerName   String      @map("consumer_name")
+  eventId        String      @map("event_id") @db.Uuid
+  actionType     String      @map("action_type") // invite_member, mute_member, unmute_member, kick_member
+  targetChatId   BigInt      @map("target_chat_id")
+  userId         BigInt      @map("user_id")
+  status         String      @default("pending") @map("status") // pending, processing, completed, failed, dead_letter
+  leaseToken     String?     @map("lease_token") @db.Uuid
+  attempts       Int         @default(0) @map("attempts")
+  maxAttempts    Int         @default(5) @map("max_attempts")
+  nextRetryAt    DateTime?   @map("next_retry_at") @db.Timestamptz
+  externalResult Json?       @map("external_result")
+  claimedAt      DateTime?   @map("claimed_at") @db.Timestamptz
+  completedAt    DateTime?   @map("completed_at") @db.Timestamptz
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz
+
+  outboxEvent    OutboxEvent @relation(fields: [eventId], references: [eventId], onDelete: Cascade)
+  user           NguoiDung   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("telegram_action_receipts")
+  @@schema("he_thong")
+}
+
+model UserBirthdayProfile {
+  id              BigInt    @id @default(autoincrement()) @map("id")
+  userId          BigInt    @unique @map("user_id")
+  birthdayDay     Int?      @map("birthday_day")
+  birthdayMonth   Int?      @map("birthday_month")
+  optInGreetings  Boolean   @default(false) @map("opt_in_greetings")
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  user            NguoiDung @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_birthday_profiles")
+  @@schema("he_thong")
+}
+
+model IdempotencyRecord {
+  serviceName        String    @map("service_name")
+  route              String    @map("route")
+  idempotencyKey     String    @map("idempotency_key")
+  requestHash        String    @map("request_hash")
+  status             String    @default("processing") @map("status") // processing, completed
+  lockToken          String    @default(dbgenerated("gen_random_uuid()")) @map("lock_token") @db.Uuid
+  lockGeneration     BigInt    @default(1) @map("lock_generation")
+  lockedAt           DateTime  @default(now()) @map("locked_at") @db.Timestamptz
+  leaseExpiresAt     DateTime  @map("lease_expires_at") @db.Timestamptz
+  retentionExpiresAt DateTime  @map("retention_expires_at") @db.Timestamptz
+  responseStatus     Int?      @map("response_status")
+  responseBody       Json?     @map("response_body")
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@id([serviceName, route, idempotencyKey])
+  // DDL-only partial index: idx_idempotency_lease ON (status, lease_expires_at) WHERE status = 'processing'
+  @@map("idempotency_records")
+  @@schema("he_thong")
+}
+
+// ============================================================================
+// SCHEMA: lop_hoc (28 Models)
+// ============================================================================
+
+model Program {
+  id          BigInt    @id @default(autoincrement()) @map("id")
+  slug        String    @unique @map("slug")
+  title       String    @map("title")
+  description String?   @map("description")
+  isPublished Boolean   @default(true) @map("is_published")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  courses     Course[]
+
+  @@map("programs")
+  @@schema("lop_hoc")
+}
+
+model Course {
+  id           BigInt              @id @default(autoincrement()) @map("id")
+  slug         String              @unique @map("slug")
+  title        String              @map("title")
+  description  String?             @map("description")
+  thumbnailKey String?             @map("thumbnail_key")
+  programId    BigInt?             @map("program_id")
+  sortOrder    Int                 @default(0) @map("sort_order")
+  isPublished  Boolean             @default(true) @map("is_published")
+  hienTrenDanhMuc Boolean          @default(false) @map("hien_tren_danh_muc")
+  createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  program      Program?            @relation(fields: [programId], references: [id])
+  versions     CurriculumVersion[]
+  cohorts      Cohort[]
+
+  @@map("courses")
+  @@schema("lop_hoc")
+}
+
+model CurriculumVersion {
+  id          BigInt     @id @default(autoincrement()) @map("id")
+  courseId    BigInt     @map("course_id")
+  versionCode String     @map("version_code")
+  title       String     @map("title")
+  status      String     @default("draft") @map("status") // draft, published, archived
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  course      Course     @relation(fields: [courseId], references: [id])
+  lessons     Lesson[]
+  cohorts     Cohort[]
+  curriculumAccesses CohortCurriculumAccess[]
+
+  @@unique([courseId, versionCode])
+  @@map("curriculum_versions")
+  @@schema("lop_hoc")
+}
+
+model Lesson {
+  id                  BigInt            @id @default(autoincrement()) @map("id")
+  curriculumVersionId BigInt            @map("curriculum_version_id")
+  orderIndex          Int               @map("order_index")
+  title               String            @map("title")
+  description         String?           @map("description")
+  videoProvider       String            @default("youtube") @map("video_provider") // youtube, cloudflare_stream
+  videoId             String?           @map("video_id")
+  completionPolicy    String            @default("video_and_submission") @map("completion_policy") // video_only, video_and_submission, submission_passed, manual
+  createdAt           DateTime          @default(now()) @map("created_at") @db.Timestamptz
+
+  curriculumVersion   CurriculumVersion @relation(fields: [curriculumVersionId], references: [id])
+  assignment          Assignment?
+  resources           LessonResource[]
+  cohortSessions      CohortSession[]
+  lessonProgress      LessonProgress[]
+  creditSource        EnrollmentCreditMapping[] @relation("SourceLesson")
+  creditNew           EnrollmentCreditMapping[] @relation("NewLesson")
+
+  @@map("lessons")
+  @@schema("lop_hoc")
+}
+
+model Assignment {
+  id             BigInt                 @id @default(autoincrement()) @map("id")
+  lessonId       BigInt                 @unique @map("lesson_id")
+  title          String                 @map("title")
+  promptMarkdown String                 @map("prompt_markdown")
+  maxScore       Decimal                @default(10.0) @map("max_score") @db.Decimal(4, 2)
+  passingScore   Decimal                @default(5.0) @map("passing_score") @db.Decimal(4, 2)
+  maxAttempts    Int                    @default(10) @map("max_attempts")
+  createdAt      DateTime               @default(now()) @map("created_at") @db.Timestamptz
+
+  lesson         Lesson                 @relation(fields: [lessonId], references: [id])
+  submissions    AssignmentSubmission[]
+  uploadIntents  UploadIntent[]
+  drafts         AssignmentSubmissionDraft[]
+
+  @@map("assignments")
+  @@schema("lop_hoc")
+}
+
+model LessonResource {
+  id            BigInt   @id @default(autoincrement()) @map("id")
+  lessonId      BigInt   @map("lesson_id")
+  title         String   @map("title")
+  resourceType  String   @map("resource_type") // slide_pdf, template_file, external_link
+  storageKey    String?  @map("storage_key")
+  externalUrl   String?  @map("external_url")
+  fileSizeBytes BigInt?  @map("file_size_bytes")
+
+  lesson        Lesson   @relation(fields: [lessonId], references: [id])
+
+  @@map("lesson_resources")
+  @@schema("lop_hoc")
+}
+
+model Cohort {
+  id                  BigInt                 @id @default(autoincrement()) @map("id")
+  courseId            BigInt                 @map("course_id")
+  curriculumVersionId BigInt                 @map("curriculum_version_id")
+  code                String                 @unique @map("code")
+  title               String                 @map("title")
+  capacity            Int                    @default(30) @map("capacity")
+  startDate           DateTime               @map("start_date") @db.Date
+  endDate             DateTime?              @map("end_date") @db.Date
+  timezone            String                 @default("Asia/Ho_Chi_Minh") @map("timezone")
+  deliveryMode        String                 @default("live") @map("delivery_mode")
+  telegramGroupId     BigInt?                @map("telegram_group_id")
+  zaloGroupInviteUrl  String?                @map("zalo_group_invite_url")
+  choPhepHoiBeThong   Boolean                @default(true) @map("cho_phep_hoi_be_thong")
+  zoomAuto            Boolean                @default(false) @map("zoom_auto")
+  defaultLeadId       BigInt?                @map("default_lead_id")
+  defaultAssistantId  BigInt?                @map("default_assistant_id")
+  defaultTechnicianId BigInt?                @map("default_technician_id")
+  status              String                 @default("draft") @map("status") // draft, enrollment_open, upcoming, in_progress, completed, archived
+  createdAt           DateTime               @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime               @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  course              Course                 @relation(fields: [courseId], references: [id])
+  curriculumVersion   CurriculumVersion      @relation(fields: [curriculumVersionId], references: [id])
+  defaultLead         NguoiDung?             @relation("CohortDefaultLead", fields: [defaultLeadId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  defaultAssistant    NguoiDung?             @relation("CohortDefaultAssistant", fields: [defaultAssistantId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  defaultTechnician   NguoiDung?             @relation("CohortDefaultTechnician", fields: [defaultTechnicianId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sessions            CohortSession[]
+  enrollments         Enrollment[]
+  trainerAssignments  TrainerAssignment[]
+  prices              CohortPrice[]
+  orders              Order[]
+  telegramContexts    TelegramContext[]
+  telegramJoinRequests TelegramJoinRequest[]
+  uploadIntents       UploadIntent[]
+  escalationTickets   EscalationTicket[]
+  curriculumAccesses  CohortCurriculumAccess[]
+  zaloCohortThankYous ZaloCohortThankYou[]
+
+  @@map("cohorts")
+  @@schema("lop_hoc")
+}
+
+model CohortCurriculumAccess {
+  cohortId            BigInt   @map("cohort_id")
+  curriculumVersionId BigInt   @map("curriculum_version_id")
+  grantedBy           BigInt   @map("granted_by")
+  grantedAt           DateTime @default(now()) @map("granted_at") @db.Timestamptz
+
+  cohort              Cohort            @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  curriculumVersion   CurriculumVersion @relation(fields: [curriculumVersionId], references: [id])
+  grantor             NguoiDung         @relation(fields: [grantedBy], references: [id])
+
+  @@id([cohortId, curriculumVersionId])
+  @@index([curriculumVersionId])
+  @@map("cohort_curriculum_access")
+  @@schema("lop_hoc")
+}
+
+model CohortSession {
+  id                 BigInt                    @id @default(autoincrement()) @map("id")
+  cohortId           BigInt                    @map("cohort_id")
+  lessonId           BigInt                    @map("lesson_id")
+  sessionDate        DateTime                  @map("session_date") @db.Timestamptz
+  durationMinutes    Int                       @default(120) @map("duration_minutes")
+  // v4.12 (`db/migrations/015`): đổi tên khỏi `zoom_*` + thêm provider/passcode.
+  // Tên cũ khoá cứng một nhà cung cấp, và KHÔNG có cột passcode nên có meeting
+  // id vẫn không vào được lớp. Xem `SPEC-web.md` §3.0.
+  meetingProvider    String?                   @map("meeting_provider")
+  meetingId          String?                   @map("meeting_id")
+  meetingUrl         String?                   @map("meeting_url")
+  meetingPasscode    String?                   @map("meeting_passcode")
+  meetingRecordingId String?                   @map("meeting_recording_id")
+  assignmentDeadline DateTime?                 @map("assignment_deadline") @db.Timestamptz
+  baiTapBatBuoc      Boolean                   @default(true) @map("bai_tap_bat_buoc")
+  calendarEventUid   String                    @map("calendar_event_uid")
+  calendarSequence   Int                       @default(0) @map("calendar_sequence")
+  releasePolicy      String                    @default("scheduled") @map("release_policy") // scheduled, manual_open, locked
+  releasedAt         DateTime?                 @map("released_at") @db.Timestamptz
+  status             String                    @default("scheduled") @map("status") // scheduled, live, completed, cancelled
+  meetingUuid        String?                   @map("meeting_uuid")
+  actualStartedAt    DateTime?                 @map("actual_started_at") @db.Timestamptz
+  actualEndedAt      DateTime?                 @map("actual_ended_at") @db.Timestamptz
+  attendanceStatus   String?                   @map("attendance_status") // pending, provisional, final
+  attendanceFinalizedAt DateTime?              @map("attendance_finalized_at") @db.Timestamptz
+  recordingR2Key     String?                   @map("recording_r2_key")
+  zoomSyncedSequence Int?                      @map("zoom_synced_sequence")
+  zoomSyncAttempts   Int                       @default(0) @map("zoom_sync_attempts")
+  zoomSyncNextAt     DateTime?                 @map("zoom_sync_next_at") @db.Timestamptz
+  zoomSyncLastErrorCode String?                @map("zoom_sync_last_error_code")
+  attendanceSyncAttempts Int                   @default(0) @map("attendance_sync_attempts")
+  attendanceSyncNextAt DateTime?               @map("attendance_sync_next_at") @db.Timestamptz
+  attendanceSyncFirstFailedAt DateTime?        @map("attendance_sync_first_failed_at") @db.Timestamptz
+  attendanceSyncLastErrorCode String?          @map("attendance_sync_last_error_code")
+  attendanceAlertedAt DateTime?                @map("attendance_alerted_at") @db.Timestamptz
+  createdAt          DateTime                  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime                  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  cohort             Cohort                    @relation(fields: [cohortId], references: [id])
+  lesson             Lesson                    @relation(fields: [lessonId], references: [id])
+  attendanceRecords  AttendanceRecord[]
+  scheduleChanges    SessionScheduleChange[]
+  telegramContexts   TelegramContext[]
+  sessionReminders   TelegramSessionReminder[]
+  escalationTickets  EscalationTicket[]
+  staffAssignments   SessionStaff[]
+  hocBuGoc           HocBu[]                   @relation("HocBuGoc")
+  hocBuBu            HocBu[]                   @relation("HocBuBu")
+  zoomRegistrants    ZoomRegistrant[]
+  zoomIntervals      ZoomParticipantInterval[]
+  zoomRecordingFiles ZoomRecordingFile[]
+  videoWatchRanges   VideoWatchRange[]
+  videoChapters      SessionVideoChapter[]
+
+  // DDL-only: chk_cohort_sessions_attendance_status, chk_cohort_sessions_actual_window, chk_cohort_sessions_final_has_finalized_at,
+  // chk_cohort_sessions_zoom_sync_attempts, chk_cohort_sessions_zoom_synced_sequence, chk_cohort_sessions_zoom_sync_error_code,
+  // chk_cohort_sessions_attendance_sync_attempts, chk_cohort_sessions_attendance_sync_error_code
+  @@map("cohort_sessions")
+  @@schema("lop_hoc")
+}
+
+model Enrollment {
+  id           BigInt     @id @default(autoincrement()) @map("id")
+  userId       BigInt     @map("user_id")
+  cohortId     BigInt     @map("cohort_id")
+  orderId      BigInt?    @map("order_id") // DDL-only partial unique: uq_enrollments_order ON (order_id) WHERE order_id IS NOT NULL
+  status       String     @default("pending") @map("status") // pending, active, suspended, withdrawn, deferred, transferred, completed, refunded
+  dongYNhanTin Boolean    @default(false) @map("dong_y_nhan_tin")
+  enrolledAt   DateTime   @default(now()) @map("enrolled_at") @db.Timestamptz
+  activatedAt  DateTime?  @map("activated_at") @db.Timestamptz
+  completedAt  DateTime?  @map("completed_at") @db.Timestamptz
+
+  user         NguoiDung  @relation(fields: [userId], references: [id])
+  cohort       Cohort     @relation(fields: [cohortId], references: [id])
+  order        Order?     @relation(fields: [orderId], references: [id])
+  attendanceRecords AttendanceRecord[]
+  deferralsFrom EnrollmentDeferral[] @relation("FromEnrollment")
+  deferralsTo   EnrollmentDeferral[] @relation("ToEnrollment")
+  creditNew     EnrollmentCreditMapping[] @relation("NewEnrollment")
+  creditSource  EnrollmentCreditMapping[] @relation("SourceEnrollment")
+  lessonProgress LessonProgress[]
+  submissions   AssignmentSubmission[]
+  // D27 (`.ai/DR-web-hoc-vien-v1.md` §9, migration 017) — nháp bài nộp gắn theo enrollment
+  // (không phải user trần), tự đúng lớp khi actor có hai enrollment active cùng giáo trình (D20).
+  drafts        AssignmentSubmissionDraft[]
+  zoomRegistrants   ZoomRegistrant[]
+  zoomIntervals     ZoomParticipantInterval[]
+  videoWatchRanges  VideoWatchRange[]
+  chungNhan     ChungNhan?
+  hocBu         HocBu[]
+
+  @@unique([userId, cohortId])
+  @@map("enrollments")
+  @@schema("lop_hoc")
+}
+
+model AttendanceRecord {
+  id                BigInt        @id @default(autoincrement()) @map("id")
+  enrollmentId      BigInt        @map("enrollment_id")
+  cohortSessionId   BigInt        @map("cohort_session_id")
+  status            String        @default("unknown") @map("status") // present, late, absent, excused, unknown
+  attendanceMinutes Int           @default(0) @map("attendance_minutes")
+  source            String        @default("manual") @map("source") // manual, zoom_webhook, csv_import
+  updatedBy         BigInt?       @map("updated_by")
+  updatedAt         DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  enrollment        Enrollment    @relation(fields: [enrollmentId], references: [id])
+  cohortSession     CohortSession @relation(fields: [cohortSessionId], references: [id])
+  updater           NguoiDung?    @relation(fields: [updatedBy], references: [id])
+
+  @@unique([enrollmentId, cohortSessionId])
+  @@map("attendance_records")
+  @@schema("lop_hoc")
+}
+
+model SessionScheduleChange {
+  id             BigInt        @id @default(autoincrement()) @map("id")
+  sessionId      BigInt        @map("session_id")
+  oldSessionDate DateTime      @map("old_session_date") @db.Timestamptz
+  newSessionDate DateTime      @map("new_session_date") @db.Timestamptz
+  oldDeadline    DateTime?     @map("old_deadline") @db.Timestamptz
+  newDeadline    DateTime?     @map("new_deadline") @db.Timestamptz
+  reason         String        @map("reason")
+  changedBy      BigInt        @map("changed_by")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz
+
+  session        CohortSession @relation(fields: [sessionId], references: [id])
+  changer        NguoiDung     @relation(fields: [changedBy], references: [id])
+
+  @@map("session_schedule_changes")
+  @@schema("lop_hoc")
+}
+
+model TrainerAssignment {
+  id         BigInt    @id @default(autoincrement()) @map("id")
+  trainerId  BigInt    @map("trainer_id")
+  cohortId   BigInt    @map("cohort_id")
+  role       String    @default("lead_trainer") @map("role") // lead_trainer, mentor, assistant, technician
+  assignedAt DateTime  @default(now()) @map("assigned_at") @db.Timestamptz
+
+  trainer    NguoiDung @relation(fields: [trainerId], references: [id])
+  cohort     Cohort    @relation(fields: [cohortId], references: [id])
+
+  @@unique([trainerId, cohortId])
+  @@map("trainer_assignments")
+  @@schema("lop_hoc")
+}
+
+model SessionStaff {
+  id              BigInt        @id @default(autoincrement()) @map("id")
+  cohortSessionId BigInt        @map("cohort_session_id")
+  userId          BigInt        @map("user_id")
+  role            String        @map("role") // lead, assistant, technician
+  assignedBy      BigInt        @map("assigned_by")
+  assignedAt      DateTime      @default(now()) @map("assigned_at") @db.Timestamptz
+
+  cohortSession   CohortSession @relation(fields: [cohortSessionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user            NguoiDung     @relation("SessionStaffMember", fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  assigner        NguoiDung     @relation("SessionStaffAssigner", fields: [assignedBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([cohortSessionId, role], map: "uq_session_staff_session_role")
+  @@unique([cohortSessionId, userId], map: "uq_session_staff_session_user")
+  @@index([userId], map: "idx_session_staff_user_id")
+  @@map("session_staff")
+  @@schema("lop_hoc")
+}
+
+model HocBu {
+  id           BigInt        @id @default(autoincrement()) @map("id")
+  enrollmentId BigInt        @map("enrollment_id")
+  buoiGocId    BigInt        @map("buoi_goc_id")
+  buoiBuId     BigInt        @map("buoi_bu_id")
+  trangThai    String        @default("da_xep") @map("trang_thai") // da_xep, da_huy
+  xepBy        BigInt        @map("xep_by")
+  xepAt        DateTime      @default(now()) @map("xep_at") @db.Timestamptz
+  huyBy        BigInt?       @map("huy_by")
+  huyAt        DateTime?     @map("huy_at") @db.Timestamptz
+
+  enrollment   Enrollment    @relation(fields: [enrollmentId], references: [id])
+  buoiGoc      CohortSession @relation("HocBuGoc", fields: [buoiGocId], references: [id])
+  buoiBu       CohortSession @relation("HocBuBu", fields: [buoiBuId], references: [id])
+  nguoiXep     NguoiDung     @relation("HocBuXepBy", fields: [xepBy], references: [id])
+  nguoiHuy     NguoiDung?    @relation("HocBuHuyBy", fields: [huyBy], references: [id])
+
+  // DDL-only: uq_hoc_bu_dang_xep ON (enrollment_id, buoi_goc_id) WHERE trang_thai = 'da_xep'; CHECK hai buổi khác nhau và khớp cột huỷ.
+  @@map("hoc_bu")
+  @@schema("lop_hoc")
+}
+
+model EnrollmentDeferral {
+  id               BigInt      @id @default(autoincrement()) @map("id")
+  fromEnrollmentId BigInt      @map("from_enrollment_id")
+  toEnrollmentId   BigInt?     @map("to_enrollment_id")
+  reason           String      @map("reason")
+  expiresAt        DateTime    @map("expires_at") @db.Timestamptz
+  approvedBy       BigInt?     @map("approved_by")
+  status           String      @default("active") @map("status") // active, redeemed, expired, cancelled
+  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz
+
+  fromEnrollment   Enrollment  @relation("FromEnrollment", fields: [fromEnrollmentId], references: [id])
+  toEnrollment     Enrollment? @relation("ToEnrollment", fields: [toEnrollmentId], references: [id])
+  approver         NguoiDung?  @relation(fields: [approvedBy], references: [id])
+
+  @@map("enrollment_deferrals")
+  @@schema("lop_hoc")
+}
+
+model EnrollmentCreditMapping {
+  id                 BigInt     @id @default(autoincrement()) @map("id")
+  newEnrollmentId    BigInt     @map("new_enrollment_id")
+  sourceEnrollmentId BigInt     @map("source_enrollment_id")
+  newLessonId        BigInt     @map("new_lesson_id")
+  sourceLessonId     BigInt     @map("source_lesson_id")
+  creditType         String     @default("equivalent") @map("credit_type") // equivalent, manual_approved, must_retake
+  approvedBy         BigInt?    @map("approved_by")
+
+  newEnrollment      Enrollment @relation("NewEnrollment", fields: [newEnrollmentId], references: [id])
+  sourceEnrollment   Enrollment @relation("SourceEnrollment", fields: [sourceEnrollmentId], references: [id])
+  newLesson          Lesson     @relation("NewLesson", fields: [newLessonId], references: [id])
+  sourceLesson       Lesson     @relation("SourceLesson", fields: [sourceLessonId], references: [id])
+  approver           NguoiDung? @relation(fields: [approvedBy], references: [id])
+
+  @@map("enrollment_credit_mappings")
+  @@schema("lop_hoc")
+}
+
+model LessonProgress {
+  id               BigInt     @id @default(autoincrement()) @map("id")
+  enrollmentId     BigInt     @map("enrollment_id")
+  lessonId         BigInt     @map("lesson_id")
+  status           String     @default("not_started") @map("status") // not_started, in_progress, completed
+  videoPositionSec Int        @default(0) @map("video_position_sec")
+  videoPercent     Int        @default(0) @map("video_percent")
+  lastAccessedAt   DateTime   @default(now()) @map("last_accessed_at") @db.Timestamptz
+  completedAt      DateTime?  @map("completed_at") @db.Timestamptz
+
+  enrollment       Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  lesson           Lesson     @relation(fields: [lessonId], references: [id])
+
+  @@unique([enrollmentId, lessonId])
+  @@map("lesson_progress")
+  @@schema("lop_hoc")
+}
+
+model AssignmentSubmission {
+  id             BigInt             @id @default(autoincrement()) @map("id")
+  enrollmentId   BigInt             @map("enrollment_id")
+  assignmentId   BigInt             @map("assignment_id")
+  attemptNo      Int                @default(1) @map("attempt_no")
+  submissionText String?            @map("submission_text")
+  // CONTRA-10 (đóng ở SPEC-api §1, migration 005): cột `external_url` đã có
+  // trong DDL canonical từ đầu nhưng bản Prisma target mapping §5 của
+  // SPEC-api v2.5 vẫn còn sót (chưa cập nhật theo lần đóng CONTRA-10) — cùng
+  // độ trễ văn bản với §18/§19.4 (xem docstring
+  // `SubmissionsService.submitAssignment`, B10). Bổ sung ở đây để khớp DDL
+  // thật (migration 005 dòng 50), Panda đã duyệt persist thật (2026-08-20,
+  // phiên B10).
+  externalUrl    String?            @map("external_url")
+  filesMeta      Json?              @map("files_meta")
+  isLate         Boolean            @default(false) @map("is_late")
+  // Migration 032: link nộp qua Bé Thông mà server không kiểm được quyền truy cập (bị chặn/timeout).
+  linkAccessUnverified Boolean      @default(false) @map("link_access_unverified")
+  status         String             @default("submitted") @map("status") // submitted, needs_revision, passed, superseded
+  submittedAt    DateTime           @default(now()) @map("submitted_at") @db.Timestamptz
+  supersededAt   DateTime?          @map("superseded_at") @db.Timestamptz
+
+  enrollment     Enrollment         @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  assignment     Assignment         @relation(fields: [assignmentId], references: [id])
+  reviews        SubmissionReview[]
+  uploadIntents  UploadIntent[]
+
+  // DDL-only partial unique: uq_submissions_live_attempt ON (enrollment_id, assignment_id, attempt_no) WHERE status <> 'superseded'
+  @@map("assignment_submissions")
+  @@schema("lop_hoc")
+}
+
+model SubmissionReview {
+  id           BigInt               @id @default(autoincrement()) @map("id")
+  submissionId BigInt               @map("submission_id")
+  reviewerId   BigInt               @map("reviewer_id")
+  status       String               @map("status") // needs_revision, passed
+  score        Decimal?             @map("score") @db.Decimal(4, 2)
+  feedbackText String               @map("feedback_text")
+  reviewedAt   DateTime             @default(now()) @map("reviewed_at") @db.Timestamptz
+
+  submission   AssignmentSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  reviewer     NguoiDung            @relation(fields: [reviewerId], references: [id])
+
+  @@map("submission_reviews")
+  @@schema("lop_hoc")
+}
+
+/**
+ * D27 (`.ai/DR-web-hoc-vien-v1.md` §9, migration 017) — nháp bài nộp lưu server. Gắn theo
+ * `enrollment_id` (KHÔNG phải `user_id` trần) — tự đúng lớp khi actor có hai enrollment active
+ * cùng giáo trình (D20), không cần một truy vấn chọn lớp thứ hai. `PUT` ghi đè (ai lưu sau
+ * thắng); cả hai trường rỗng ⇒ ứng dụng XOÁ row, không phải DB tự dọn. `writeSubmission` xoá
+ * nháp của đúng `(enrollment_id, assignment_id)` trong CÙNG transaction ghi bài nộp.
+ */
+model AssignmentSubmissionDraft {
+  id             BigInt     @id @default(autoincrement()) @map("id")
+  enrollmentId   BigInt     @map("enrollment_id")
+  assignmentId   BigInt     @map("assignment_id")
+  submissionText String?    @map("submission_text")
+  externalUrl    String?    @map("external_url")
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  enrollment     Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  assignment     Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+
+  @@unique([enrollmentId, assignmentId])
+  @@map("assignment_submission_drafts")
+  @@schema("lop_hoc")
+}
+
+model QuickFeedbackTemplate {
+  id        BigInt    @id @default(autoincrement()) @map("id")
+  trainerId BigInt    @map("trainer_id")
+  title     String    @map("title")
+  content   String    @map("content")
+  category  String?   @default("general") @map("category")
+  isShared  Boolean   @default(true) @map("is_shared")
+
+  trainer   NguoiDung @relation(fields: [trainerId], references: [id])
+
+  @@map("quick_feedback_templates")
+  @@schema("lop_hoc")
+}
+
+model Form {
+  id        BigInt        @id @default(autoincrement()) @map("id")
+  code      String        @unique @map("code")
+  title     String        @map("title")
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz
+
+  versions  FormVersion[]
+
+  @@map("forms")
+  @@schema("lop_hoc")
+}
+
+model FormVersion {
+  id            BigInt           @id @default(autoincrement()) @map("id")
+  formId        BigInt           @map("form_id")
+  versionCode   String           @map("version_code")
+  status        String           @default("published") @map("status") // draft, published, archived
+  introText     String?          @map("intro_text")
+  thankYouText  String?          @map("thank_you_text")
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz
+
+  form        Form             @relation(fields: [formId], references: [id])
+  questions   FormQuestion[]
+  assignments FormAssignment[]
+
+  @@unique([formId, versionCode])
+  @@map("form_versions")
+  @@schema("lop_hoc")
+}
+
+model FormQuestion {
+  id            BigInt       @id @default(autoincrement()) @map("id")
+  formVersionId BigInt       @map("form_version_id")
+  orderIndex    Int          @map("order_index")
+  questionType  String       @map("question_type") // rating_5, rating_5_per_session, nps_10, short_text, long_text, single_choice, multiple_choice
+  label         String       @map("label")
+  isRequired    Boolean      @default(true) @map("is_required")
+  optionsJson   Json?        @map("options_json")
+
+  formVersion   FormVersion  @relation(fields: [formVersionId], references: [id])
+  answers       FormAnswer[]
+
+  @@map("form_questions")
+  @@schema("lop_hoc")
+}
+
+model FormAssignment {
+  id            BigInt              @id @default(autoincrement()) @map("id")
+  formVersionId BigInt              @map("form_version_id")
+  targetType    String              @map("target_type") // cohort_session, cohort, course
+  targetId      BigInt              @map("target_id")
+  responseMode  String              @default("anonymous_to_staff") @map("response_mode") // identified, anonymous_to_staff, student_choice
+  isActive      Boolean             @default(true) @map("is_active")
+
+  formVersion   FormVersion         @relation(fields: [formVersionId], references: [id])
+  participations FormParticipation[]
+  responses     FormResponse[]
+  khaoSatLienHe KhaoSatLienHe[]
+
+  @@map("form_assignments")
+  @@schema("lop_hoc")
+}
+
+model FormParticipation {
+  id               BigInt         @id @default(autoincrement()) @map("id")
+  formAssignmentId BigInt         @map("form_assignment_id")
+  userId           BigInt         @map("user_id")
+  submittedAt      DateTime       @default(now()) @map("submitted_at") @db.Timestamptz
+
+  formAssignment   FormAssignment @relation(fields: [formAssignmentId], references: [id])
+  user             NguoiDung      @relation(fields: [userId], references: [id])
+
+  @@unique([formAssignmentId, userId])
+  @@map("form_participations")
+  @@schema("lop_hoc")
+}
+
+model FormResponse {
+  id               BigInt         @id @default(autoincrement()) @map("id")
+  formAssignmentId BigInt         @map("form_assignment_id")
+  userId           BigInt?        @map("user_id")
+  anonymousToken   String?        @map("anonymous_token")
+  submittedAt      DateTime       @default(now()) @map("submitted_at") @db.Timestamptz
+
+  formAssignment   FormAssignment @relation(fields: [formAssignmentId], references: [id])
+  user             NguoiDung?     @relation(fields: [userId], references: [id])
+  answers          FormAnswer[]
+
+  @@map("form_responses")
+  @@schema("lop_hoc")
+}
+
+model FormAnswer {
+  id          BigInt       @id @default(autoincrement()) @map("id")
+  responseId  BigInt       @map("response_id")
+  questionId  BigInt       @map("question_id")
+  numberValue Decimal?     @map("number_value") @db.Decimal(4, 2)
+  textValue   String?      @map("text_value")
+  jsonValue   Json?        @map("json_value")
+
+  response    FormResponse @relation(fields: [responseId], references: [id], onDelete: Cascade)
+  question    FormQuestion @relation(fields: [questionId], references: [id])
+
+  @@map("form_answers")
+  @@schema("lop_hoc")
+}
+
+model KhaoSatLienHe {
+  id               BigInt    @id @default(autoincrement()) @map("id")
+  formAssignmentId BigInt    @map("form_assignment_id")
+  userId           BigInt    @map("user_id")
+  tuVan            String?   @map("tu_van")
+  trichDan         String?   @map("trich_dan")
+  trichDanSnapshot Json?     @map("trich_dan_snapshot")
+  copyVersion      String    @default("v1") @map("copy_version")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  rutAt            DateTime? @map("rut_at") @db.Timestamptz
+  rutBy            BigInt?   @map("rut_by")
+
+  formAssignment FormAssignment @relation(fields: [formAssignmentId], references: [id])
+  user           NguoiDung      @relation("KhaoSatLienHeUser", fields: [userId], references: [id])
+  withdrawnBy    NguoiDung?     @relation("KhaoSatLienHeWithdrawnBy", fields: [rutBy], references: [id])
+
+  @@unique([formAssignmentId, userId])
+  @@map("khao_sat_lien_he")
+  @@schema("lop_hoc")
+}
+
+model ChungNhan {
+  id           BigInt    @id @default(autoincrement()) @map("id")
+  enrollmentId BigInt    @unique @map("enrollment_id")
+  ma           String    @unique @map("ma")
+  hoTen        String    @map("ho_ten")
+  tenKhoa      String    @map("ten_khoa")
+  tenLop       String    @map("ten_lop")
+  soBuoi       Int       @map("so_buoi")
+  ngayBatDau   DateTime  @map("ngay_bat_dau") @db.Date
+  ngayKetThuc  DateTime  @map("ngay_ket_thuc") @db.Date
+  ngayCap      DateTime  @map("ngay_cap") @db.Date
+  nguoiKy      Json      @map("nguoi_ky")
+  pdf          Bytes     @map("pdf")
+  trangThai    String    @default("hieu_luc") @map("trang_thai") // hieu_luc, da_thu_hoi
+  thuHoiAt     DateTime? @map("thu_hoi_at") @db.Timestamptz
+  thuHoiBy     BigInt?   @map("thu_hoi_by")
+  lyDoThuHoi   String?   @map("ly_do_thu_hoi")
+  capBy        BigInt    @map("cap_by")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  enrollment Enrollment @relation(fields: [enrollmentId], references: [id])
+  capByUser  NguoiDung  @relation("ChungNhanCapBy", fields: [capBy], references: [id])
+  thuHoiUser NguoiDung? @relation("ChungNhanThuHoiBy", fields: [thuHoiBy], references: [id])
+
+  @@map("chung_nhan")
+  @@schema("lop_hoc")
+}
+
+model ZaloCohortThankYou {
+  id            BigInt    @id @default(autoincrement()) @map("id")
+  cohortId      BigInt    @map("cohort_id")
+  zaloChatId    String    @map("zalo_chat_id")
+  status        String    @default("pending") @map("status")
+  claimedAt     DateTime  @default(now()) @map("claimed_at") @db.Timestamptz
+  sentAt        DateTime? @map("sent_at") @db.Timestamptz
+  failedAt      DateTime? @map("failed_at") @db.Timestamptz
+  failureReason String?   @map("failure_reason")
+
+  cohort Cohort @relation(fields: [cohortId], references: [id])
+
+  @@unique([cohortId, zaloChatId])
+  @@map("zalo_cohort_thank_you")
+  @@schema("he_thong")
+}
+
+model TelegramSessionReminder {
+  id              BigInt        @id @default(autoincrement()) @map("id")
+  cohortSessionId BigInt        @map("cohort_session_id")
+  reminderType    String        @map("reminder_type") // t_minus_24h, t_minus_2h, t_minus_15m, btvn_deadline_24h
+  scheduledAt     DateTime      @map("scheduled_at") @db.Timestamptz
+  dispatchedAt    DateTime?     @map("dispatched_at") @db.Timestamptz
+  outboxEventId   String?       @map("outbox_event_id") @db.Uuid
+  status          String        @default("scheduled") @map("status") // scheduled, dispatched, cancelled, failed_to_dispatch
+
+  cohortSession   CohortSession @relation(fields: [cohortSessionId], references: [id], onDelete: Cascade)
+  outboxEvent     OutboxEvent?  @relation(fields: [outboxEventId], references: [eventId])
+
+  @@unique([cohortSessionId, reminderType])
+  @@map("telegram_session_reminders")
+  @@schema("lop_hoc")
+}
+
+model TelegramJoinRequest {
+  id                BigInt    @id @default(autoincrement()) @map("id")
+  telegramUpdateId  BigInt    @unique @map("telegram_update_id")
+  telegramUserId    BigInt    @map("telegram_user_id")
+  telegramChatId    BigInt    @map("telegram_chat_id")
+  userId            BigInt?   @map("user_id")
+  cohortId          BigInt?   @map("cohort_id")
+  decision          String    @map("decision") // approve, decline
+  decisionNonceHash String    @map("decision_nonce_hash")
+  decisionReason    String    @map("decision_reason")
+  decisionAt        DateTime  @default(now()) @map("decision_at") @db.Timestamptz
+  executionStatus   String    @default("pending") @map("execution_status") // pending, executed_success, executed_failed
+
+  user              NguoiDung? @relation(fields: [userId], references: [id])
+  cohort            Cohort?    @relation(fields: [cohortId], references: [id])
+
+  @@map("telegram_join_requests")
+  @@schema("lop_hoc")
+}
+
+model UploadIntent {
+  id                   BigInt                @id @default(autoincrement()) @map("id")
+  uploadId             String                @unique @map("upload_id") @db.Uuid
+  userId               BigInt                @map("user_id")
+  assignmentId         BigInt                @map("assignment_id")
+  cohortId             BigInt                @map("cohort_id")
+  fileName             String                @map("file_name")
+  expectedMime         String                @map("expected_mime")
+  expectedSizeBytes    BigInt                @map("expected_size_bytes")
+  storageKey           String                @map("storage_key")
+  status               String                @default("pending") @map("status") // pending, uploaded, verified, attached, expired, rejected
+  attachedSubmissionId BigInt?               @map("attached_submission_id")
+  attachedAt           DateTime?             @map("attached_at") @db.Timestamptz
+  expiresAt            DateTime              @map("expires_at") @db.Timestamptz
+  createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz
+
+  user                 NguoiDung             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assignment           Assignment            @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  cohort               Cohort                @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  submission           AssignmentSubmission? @relation(fields: [attachedSubmissionId], references: [id])
+
+  // DDL-only index: idx_upload_intents_cleanup ON (status, expires_at) WHERE status IN ('pending', 'uploaded')
+  @@map("upload_intents")
+  @@schema("lop_hoc")
+}
+
+// ============================================================================
+// SCHEMA: dang_ky (19 Models)
+// ============================================================================
+
+model PaymentProvider {
+  id           BigInt                      @id @default(autoincrement()) @map("id")
+  code         String                      @unique @map("code") // sepay, payos, stripe, momo, manual_bank
+  displayName  String                      @map("display_name")
+  providerType String                      @map("provider_type") // bank_transfer_qr, gateway_checkout, manual
+  isActive     Boolean                     @default(true) @map("is_active")
+  createdAt    DateTime                    @default(now()) @map("created_at") @db.Timestamptz
+
+  connections  PaymentProviderConnection[]
+
+  @@map("payment_providers")
+  @@schema("dang_ky")
+}
+
+model PaymentProviderConnection {
+  id                    BigInt                         @id @default(autoincrement()) @map("id")
+  providerId            BigInt                         @map("provider_id")
+  code                  String                         @unique @map("code")
+  environment           String                         @map("environment") // sandbox, live
+  secretRef             String                         @map("secret_ref")
+  configJson            Json?                          @map("config_json")
+  isActive              Boolean                        @default(true) @map("is_active")
+  createdAt             DateTime                       @default(now()) @map("created_at") @db.Timestamptz
+
+  provider              PaymentProvider                @relation(fields: [providerId], references: [id])
+  receivingAccounts     PaymentReceivingAccount[]
+  paymentAttempts       PaymentAttempt[]
+  paymentProviderEvents PaymentProviderEvent[]
+  payments              Payment[]
+  providerIdentifiers   PaymentProviderIdentifier[]
+  reconciliationCursors PaymentReconciliationCursor[]
+
+  @@map("payment_provider_connections")
+  @@schema("dang_ky")
+}
+
+model PaymentReceivingAccount {
+  id                BigInt                    @id @default(autoincrement()) @map("id")
+  connectionId      BigInt                    @map("connection_id")
+  providerAccountId String?                   @map("provider_account_id")
+  bankCode          String                    @map("bank_code")
+  accountNumber     String                    @map("account_number")
+  accountHolderName String                    @map("account_holder_name")
+  isActive          Boolean                   @default(true) @map("is_active")
+  createdAt         DateTime                  @default(now()) @map("created_at") @db.Timestamptz
+
+  connection        PaymentProviderConnection @relation(fields: [connectionId], references: [id])
+  paymentAttempts   PaymentAttempt[]
+
+  @@unique([connectionId, accountNumber])
+  @@map("payment_receiving_accounts")
+  @@schema("dang_ky")
+}
+
+model Coupon {
+  id             BigInt             @id @default(autoincrement()) @map("id")
+  code           String             @unique @map("code")
+  discountType   String             @map("discount_type") // fixed_amount, percentage
+  discountValue  Decimal            @map("discount_value") @db.Decimal(12, 2)
+  startsAt       DateTime           @map("starts_at") @db.Timestamptz
+  expiresAt      DateTime           @map("expires_at") @db.Timestamptz
+  maxRedemptions Int                @default(100) @map("max_redemptions")
+  isActive       Boolean            @default(true) @map("is_active")
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz
+
+  redemptions    CouponRedemption[]
+
+  @@map("coupons")
+  @@schema("dang_ky")
+}
+
+model CouponRedemption {
+  id         BigInt    @id @default(autoincrement()) @map("id")
+  couponId   BigInt    @map("coupon_id")
+  orderId    BigInt    @map("order_id")
+  userId     BigInt?   @map("user_id")
+  redeemedAt DateTime  @default(now()) @map("redeemed_at") @db.Timestamptz
+
+  coupon     Coupon    @relation(fields: [couponId], references: [id])
+  order      Order     @relation(fields: [orderId], references: [id])
+  user       NguoiDung? @relation(fields: [userId], references: [id])
+
+  @@unique([couponId, orderId])
+  @@map("coupon_redemptions")
+  @@schema("dang_ky")
+}
+
+model CohortPrice {
+  id          BigInt   @id @default(autoincrement()) @map("id")
+  cohortId    BigInt   @map("cohort_id")
+  priceAmount Decimal  @map("price_amount") @db.Decimal(12, 2)
+  currency    String   @default("VND") @map("currency")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  cohort      Cohort   @relation(fields: [cohortId], references: [id])
+
+  // DDL-only partial unique index: uq_one_active_price_per_cohort ON (cohort_id) WHERE is_active = TRUE
+  @@map("cohort_prices")
+  @@schema("dang_ky")
+}
+
+model Order {
+  id                BigInt             @id @default(autoincrement()) @map("id")
+  orderCode         String             @unique @map("order_code")
+  cohortId          BigInt             @map("cohort_id")
+  userId            BigInt?            @map("user_id")
+  customerName      String             @map("customer_name")
+  customerEmail     String             @map("customer_email")
+  customerPhone     String             @map("customer_phone")
+  telegramUsername  String?            @map("telegram_username")
+  listPrice         Decimal            @map("list_price") @db.Decimal(12, 2)
+  discountAmount    Decimal            @default(0) @map("discount_amount") @db.Decimal(12, 2)
+  finalAmount       Decimal            @map("final_amount") @db.Decimal(12, 2)
+  currency          String             @default("VND") @map("currency")
+  couponCode        String?            @map("coupon_code")
+  status            String             @default("pending_payment") @map("status") // draft, pending_payment, partially_paid, paid, expired, cancelled, refunded
+  reservedUntil     DateTime?          @map("reserved_until") @db.Timestamptz
+  paidAt            DateTime?          @map("paid_at") @db.Timestamptz
+  expiredAt         DateTime?          @map("expired_at") @db.Timestamptz
+  cancelledAt       DateTime?          @map("cancelled_at") @db.Timestamptz
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  cohort            Cohort             @relation(fields: [cohortId], references: [id])
+  user              NguoiDung?         @relation(fields: [userId], references: [id])
+  enrollments       Enrollment[]
+  couponRedemptions CouponRedemption[]
+  paymentAttempts   PaymentAttempt[]
+  allocations       PaymentAllocation[]
+  reconciliationCases PaymentReconciliationCase[]
+  refunds           Refund[]
+  creditTransactions TuitionCreditTransaction[]
+
+  @@map("orders")
+  @@schema("dang_ky")
+}
+
+model PaymentAttempt {
+  id                 BigInt                    @id @default(autoincrement()) @map("id")
+  orderId            BigInt                    @map("order_id")
+  connectionId       BigInt                    @map("connection_id")
+  receivingAccountId BigInt?                   @map("receiving_account_id")
+  paymentCode        String?                   @map("payment_code")
+  providerReference  String?                   @map("provider_reference")
+  expectedAmount     Decimal                   @map("expected_amount") @db.Decimal(12, 2)
+  currency           String                    @default("VND") @map("currency")
+  status             String                    @default("created") @map("status") // created, pending, succeeded, failed, expired, cancelled
+  expiresAt          DateTime?                 @map("expires_at") @db.Timestamptz
+  instructionJson    Json?                     @map("instruction_json")
+  createdAt          DateTime                  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime                  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  order              Order                     @relation(fields: [orderId], references: [id])
+  connection         PaymentProviderConnection @relation(fields: [connectionId], references: [id])
+  receivingAccount   PaymentReceivingAccount?  @relation(fields: [receivingAccountId], references: [id])
+  allocations        PaymentAllocation[]
+
+  // DDL-only partial unique indexes: uq_attempt_provider_ref, uq_attempt_payment_code
+  @@map("payment_attempts")
+  @@schema("dang_ky")
+}
+
+model PaymentProviderEvent {
+  id                  BigInt                    @id @default(autoincrement()) @map("id")
+  connectionId        BigInt                    @map("connection_id")
+  providerEventKey    String                    @map("provider_event_key")
+  eventType           String?                   @map("event_type")
+  requestHeadersJson  Json?                     @map("request_headers_json")
+  verificationMeta    Json?                     @map("verification_meta")
+  payloadJson         Json                      @map("payload_json")
+  rawBody             String                    @map("raw_body")
+  processingStatus    String                    @default("received") @map("processing_status") // received, processing, processed, ignored, failed
+  attempts            Int                       @default(0) @map("attempts")
+  nextAttemptAt       DateTime                  @default(now()) @map("next_attempt_at") @db.Timestamptz
+  processingStartedAt DateTime?                 @map("processing_started_at") @db.Timestamptz
+  receivedAt          DateTime                  @default(now()) @map("received_at") @db.Timestamptz
+  processedAt         DateTime?                 @map("processed_at") @db.Timestamptz
+  errorMessage        String?                   @map("error_message")
+
+  connection          PaymentProviderConnection @relation(fields: [connectionId], references: [id])
+
+  @@unique([connectionId, providerEventKey])
+  // DDL-only index: idx_inbox_unprocessed ON (processing_status, next_attempt_at) WHERE processing_status IN ('received', 'processing')
+  @@map("payment_provider_events")
+  @@schema("dang_ky")
+}
+
+model Payment {
+  id               BigInt                      @id @default(autoincrement()) @map("id")
+  connectionId     BigInt                      @map("connection_id")
+  amount           Decimal                     @map("amount") @db.Decimal(12, 2)
+  currency         String                      @default("VND") @map("currency")
+  direction        String                      @default("in") @map("direction") // in, out
+  rawDescription   String?                     @map("raw_description")
+  bankReference    String?                     @map("bank_reference")
+  accountNumber    String?                     @map("account_number")
+  providerMetadata Json?                       @map("provider_metadata")
+  ingestSource     String                      @map("ingest_source") // webhook, reconciliation, manual
+  transactionAt    DateTime                    @map("transaction_at") @db.Timestamptz
+  receivedAt       DateTime                    @default(now()) @map("received_at") @db.Timestamptz
+  createdAt        DateTime                    @default(now()) @map("created_at") @db.Timestamptz
+
+  connection       PaymentProviderConnection   @relation(fields: [connectionId], references: [id])
+  allocations      PaymentAllocation[]
+  identifiers      PaymentProviderIdentifier[]
+  reconciliationCases PaymentReconciliationCase[]
+  refundItems      RefundItem[]
+
+  @@map("payments")
+  @@schema("dang_ky")
+}
+
+model PaymentAllocation {
+  id               BigInt          @id @default(autoincrement()) @map("id")
+  paymentId        BigInt          @map("payment_id")
+  orderId          BigInt          @map("order_id")
+  paymentAttemptId BigInt?         @map("payment_attempt_id")
+  allocatedAmount  Decimal         @map("allocated_amount") @db.Decimal(12, 2)
+  matchMethod      String          @map("match_method") // payment_code, provider_reference, manual, reconciliation
+  status           String          @default("active") @map("status") // active, reversed
+  matchedBy        BigInt?         @map("matched_by")
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  reversedAt       DateTime?       @map("reversed_at") @db.Timestamptz
+
+  payment          Payment         @relation(fields: [paymentId], references: [id])
+  order            Order           @relation(fields: [orderId], references: [id])
+  paymentAttempt   PaymentAttempt? @relation(fields: [paymentAttemptId], references: [id])
+  matcher          NguoiDung?      @relation(fields: [matchedBy], references: [id])
+
+  @@map("payment_allocations")
+  @@schema("dang_ky")
+}
+
+model PaymentProviderIdentifier {
+  id              BigInt                    @id @default(autoincrement()) @map("id")
+  paymentId       BigInt                    @map("payment_id")
+  connectionId    BigInt                    @map("connection_id")
+  identifierType  String                    @map("identifier_type") // webhook_id, api_v2_uuid, bank_reference
+  identifierValue String                    @map("identifier_value")
+  createdAt       DateTime                  @default(now()) @map("created_at") @db.Timestamptz
+
+  payment         Payment                   @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  connection      PaymentProviderConnection @relation(fields: [connectionId], references: [id])
+
+  @@unique([connectionId, identifierType, identifierValue])
+  @@map("payment_provider_identifiers")
+  @@schema("dang_ky")
+}
+
+model PaymentReconciliationCase {
+  id           BigInt     @id @default(autoincrement()) @map("id")
+  paymentId    BigInt     @map("payment_id")
+  orderId      BigInt?    @map("order_id")
+  caseType     String     @map("case_type") // late_payment_capacity_full, ambiguous_transaction_match, unmatched_payment, overpayment, identifier_conflict
+  status       String     @default("open") @map("status") // open, assigned, resolved, refunded, ignored
+  metadataJson Json?      @map("metadata_json")
+  assignedTo   BigInt?    @map("assigned_to")
+  resolvedBy   BigInt?    @map("resolved_by")
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  resolvedAt   DateTime?  @map("resolved_at") @db.Timestamptz
+
+  payment      Payment    @relation(fields: [paymentId], references: [id])
+  order        Order?     @relation(fields: [orderId], references: [id])
+  assignee     NguoiDung? @relation("CaseAssignedTo", fields: [assignedTo], references: [id])
+  resolver     NguoiDung? @relation("CaseResolvedBy", fields: [resolvedBy], references: [id])
+
+  @@map("payment_reconciliation_cases")
+  @@schema("dang_ky")
+}
+
+model PaymentReconciliationCursor {
+  id                BigInt                    @id @default(autoincrement()) @map("id")
+  connectionId      BigInt                    @map("connection_id")
+  providerAccountId String?                   @map("provider_account_id")
+  cursorValue       String?                   @map("cursor_value")
+  lastSuccessAt     DateTime?                 @map("last_success_at") @db.Timestamptz
+  updatedAt         DateTime                  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  connection        PaymentProviderConnection @relation(fields: [connectionId], references: [id])
+
+  @@unique([connectionId, providerAccountId])
+  @@map("payment_reconciliation_cursors")
+  @@schema("dang_ky")
+}
+
+model Refund {
+  id            BigInt       @id @default(autoincrement()) @map("id")
+  orderId       BigInt       @map("order_id")
+  refundType    String       @map("refund_type") // full_refund_guarantee, overpayment, admin_exception, payment_reversal
+  executionMode String       @default("manual") @map("execution_mode") // manual, provider_api
+  totalAmount   Decimal      @map("total_amount") @db.Decimal(12, 2)
+  reason        String       @map("reason")
+  requestedBy   BigInt?      @map("requested_by")
+  approvedBy    BigInt?      @map("approved_by")
+  status        String       @default("pending") @map("status") // pending, completed, rejected
+  requestedAt   DateTime     @default(now()) @map("requested_at") @db.Timestamptz
+  processedAt   DateTime?    @map("processed_at") @db.Timestamptz
+
+  order         Order        @relation(fields: [orderId], references: [id])
+  requester     NguoiDung?   @relation("RefundRequestedBy", fields: [requestedBy], references: [id])
+  approver      NguoiDung?   @relation("RefundApprovedBy", fields: [approvedBy], references: [id])
+  items         RefundItem[]
+
+  @@map("refunds")
+  @@schema("dang_ky")
+}
+
+model RefundItem {
+  id               BigInt    @id @default(autoincrement()) @map("id")
+  refundId         BigInt    @map("refund_id")
+  paymentId        BigInt    @map("payment_id")
+  amount           Decimal   @map("amount") @db.Decimal(12, 2)
+  providerRefundId String?   @map("provider_refund_id")
+  status           String    @default("pending") @map("status") // pending, completed, failed
+  processedAt      DateTime? @map("processed_at") @db.Timestamptz
+
+  refund           Refund    @relation(fields: [refundId], references: [id], onDelete: Cascade)
+  payment          Payment   @relation(fields: [paymentId], references: [id])
+
+  @@map("refund_items")
+  @@schema("dang_ky")
+}
+
+model TuitionCreditAccount {
+  id            BigInt                     @id @default(autoincrement()) @map("id")
+  userId        BigInt                     @unique @map("user_id")
+  balanceAmount Decimal                    @default(0) @map("balance_amount") @db.Decimal(12, 2)
+  updatedAt     DateTime                   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  user          NguoiDung                  @relation(fields: [userId], references: [id])
+  transactions  TuitionCreditTransaction[]
+
+  @@map("tuition_credit_accounts")
+  @@schema("dang_ky")
+}
+
+model TuitionCreditTransaction {
+  id              BigInt               @id @default(autoincrement()) @map("id")
+  accountId       BigInt               @map("account_id")
+  transactionType String               @map("transaction_type") // grant_deferral, redeem_order, expire, admin_adjust, revoke
+  amount          Decimal              @map("amount") @db.Decimal(12, 2)
+  orderId         BigInt?              @map("order_id")
+  reason          String               @map("reason")
+  expiresAt       DateTime?            @map("expires_at") @db.Timestamptz
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz
+
+  account         TuitionCreditAccount @relation(fields: [accountId], references: [id])
+  order           Order?               @relation(fields: [orderId], references: [id])
+
+  @@map("tuition_credit_transactions")
+  @@schema("dang_ky")
+}
+
+model WebsiteOrderInbox {
+  id          BigInt    @id @default(autoincrement()) @map("id")
+  maDonHang   String    @unique @map("ma_don_hang")
+  payload     Json      @map("payload")
+  payloadHash String    @map("payload_hash")
+  trangThai   String    @default("received") @map("trang_thai") // received, processed, needs_review, resolved
+  lyDoReview  String?   @map("ly_do_review") // NOT NULL khi và chỉ khi trangThai ∈ {needs_review, resolved} (CHECK trong DDL)
+  orderId     BigInt?   @map("order_id") // DDL-only FK: REFERENCES dang_ky.orders(id)
+  receivedAt  DateTime  @default(now()) @map("received_at") @db.Timestamptz
+  processedAt DateTime? @map("processed_at") @db.Timestamptz
+  // Migration 045. Cột sinh `ma_lop` (từ payload) có trong DDL nhưng không khai ở đây: Prisma không ghi được cột sinh.
+  staffNotifiedAt DateTime? @map("staff_notified_at") @db.Timestamptz
+  staffAlertAttemptedAt DateTime? @map("staff_alert_attempted_at") @db.Timestamptz
+  resolvedAt      DateTime? @map("resolved_at") @db.Timestamptz
+  resolvedBy      BigInt?   @map("resolved_by") // DDL-only FK: REFERENCES he_thong.nguoi_dung(id)
+  ghiChuXuLy      String?   @map("ghi_chu_xu_ly") // resolved ⇔ resolvedAt + resolvedBy + ghi chú có chữ (CHECK trong DDL)
+
+  @@map("website_order_inbox")
+  @@schema("dang_ky")
+}
+
+// ============================================================================
+// SCHEMA: ho_tro (3 Models)
+// ============================================================================
+
+model EscalationTicket {
+  id                BigInt                    @id @default(autoincrement()) @map("id")
+  userId            BigInt                    @map("user_id")
+  cohortId          BigInt                    @map("cohort_id")
+  cohortSessionId   BigInt?                   @map("cohort_session_id")
+  telegramChatId    BigInt?                   @map("telegram_chat_id")
+  telegramMessageId BigInt?                   @map("telegram_message_id")
+  question          String                    @map("question")
+  reason            String?                   @map("reason") // cau_kho, nhay_cam, khieu_nai, ngoai_pham_vi (CONTRA-03)
+  contextSummary    String?                   @map("context_summary") // CONTRA-03 Renamed from bot_context
+  status            String                    @default("open") @map("status") // open, assigned, answered, reopened, resolved, closed
+  assignedTo        BigInt?                   @map("assigned_to")
+  // B15 fix: cột `answer_text` KHÔNG tồn tại trong DDL canonical (migration
+  // 005 dòng 114-142) — CONTRA-03 đã xoá hẳn, multi-turn `escalation_messages`
+  // là mô hình DUY NHẤT (comment DDL dòng 122-124). Field này từng có mặt ở
+  // schema.prisma nhưng chưa từng được code nào tham chiếu (grep xác nhận) —
+  // drift thuần, không phải cột thật, xoá cho khớp DDL (cùng loại fix B10
+  // `externalUrl` nhưng ngược hướng: B10 THIẾU cột, đây THỪA cột).
+  answeredAt        DateTime?                 @map("answered_at") @db.Timestamptz
+  createdAt         DateTime                  @default(now()) @map("created_at") @db.Timestamptz
+  closedAt          DateTime?                 @map("closed_at") @db.Timestamptz
+  closeReason       String?                   @map("close_reason") // student_confirmed, auto_timeout_48h, admin_override, duplicate
+  // B15 fix: DDL migration 005 dòng 135-137 có cả hai cột này — thiếu ở
+  // schema.prisma từ đầu (không phải cột mới, chỉ chưa vật chất hoá vào ORM).
+  reopenCount       Int                       @default(0) @map("reopen_count")
+  updatedAt         DateTime                  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  user              NguoiDung                 @relation(fields: [userId], references: [id])
+  cohort            Cohort                    @relation(fields: [cohortId], references: [id])
+  cohortSession     CohortSession?            @relation(fields: [cohortSessionId], references: [id])
+  mentor            NguoiDung?                @relation("AssignedMentor", fields: [assignedTo], references: [id])
+  thread            TelegramEscalationThread?
+  messages          EscalationMessage[]
+
+  @@map("escalation_tickets")
+  @@schema("ho_tro")
+}
+
+model TelegramEscalationThread {
+  id              BigInt           @id @default(autoincrement()) @map("id")
+  ticketId        BigInt           @unique @map("ticket_id")
+  staffChatId     BigInt           @map("staff_chat_id")
+  staffThreadId   BigInt           @default(0) @map("staff_thread_id")
+  // B15 fix: DDL canonical (migration 007 §A7) khai NULLABLE — CONTRA-05 đã
+  // đóng ở v3.3: API tạo row `pending` khi ticket sinh ra (API bị cấm gọi
+  // Telegram nên chưa biết `message_id`), Worker điền vào SAU khi gọi
+  // Telegram thành công. Trước fix này cột bị khai NOT NULL — không service
+  // nào tạo được row (đúng bug mà CONTRA-05 mô tả), drift thuần từ trước B15.
+  staffMessageId  BigInt?          @map("staff_message_id")
+  studentDmMsgId  BigInt?          @map("student_dm_msg_id")
+  // B15 fix: default DDL là 'pending' (migration 007 dòng 191), không phải
+  // 'relayed_to_staff' — khớp state đầu tiên thật của Multi-Writer contract.
+  relayStatus     String           @default("pending") @map("relay_status") // pending, relayed_to_staff, answered_relayed_to_student, failed
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  ticket          EscalationTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@unique([staffChatId, staffMessageId])
+  @@map("telegram_escalation_threads")
+  @@schema("ho_tro")
+}
+
+model EscalationMessage {
+  id                BigInt           @id @default(autoincrement()) @map("id")
+  ticketId          BigInt           @map("ticket_id")
+  senderType        String           @map("sender_type") // student, mentor, bot, system
+  senderUserId      BigInt?          @map("sender_user_id")
+  messageText       String           @map("message_text")
+  attachmentKeys    String[]         @default([]) @map("attachment_keys")
+  telegramChatId    BigInt?          @map("telegram_chat_id")
+  telegramThreadId  BigInt           @default(0) @map("telegram_thread_id")
+  telegramMessageId BigInt?          @map("telegram_message_id")
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz
+
+  ticket            EscalationTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  sender            NguoiDung?       @relation(fields: [senderUserId], references: [id])
+
+  // DDL-only partial unique constraint: uq_escalation_telegram_msg ON (telegram_chat_id, telegram_message_id) WHERE telegram_message_id IS NOT NULL
+  @@map("escalation_messages")
+  @@schema("ho_tro")
+}
+
+// Zoom bước 1 (migration 058). Ràng buộc CHECK nằm ở DDL; Prisma chỉ phản chiếu cột và khoá.
+model ZoomRegistrant {
+  id              BigInt        @id @default(autoincrement()) @map("id")
+  cohortSessionId BigInt        @map("cohort_session_id")
+  enrollmentId    BigInt        @map("enrollment_id")
+  registrantId    String?       @map("registrant_id") // DDL-only partial unique: uq_zoom_registrants_registrant_id WHERE registrant_id IS NOT NULL
+  /// BÍ MẬT của riêng học viên: không trả cho người khác, không log.
+  joinUrl         String?       @map("join_url")
+  status          String        @default("pending") @map("status") // pending, created, cancel_pending, cancelled, failed
+  attempts        Int           @default(0) @map("attempts")
+  lastErrorCode   String?       @map("last_error_code") // mã ngắn, không chữ tự do
+  nextAttemptAt   DateTime?     @map("next_attempt_at") @db.Timestamptz // backoff của job đối soát; NULL = xử lý ngay
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  cohortSession   CohortSession @relation(fields: [cohortSessionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  enrollment      Enrollment    @relation(fields: [enrollmentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([cohortSessionId, enrollmentId], map: "uq_zoom_registrants_session_enrollment")
+  @@index([enrollmentId], map: "idx_zoom_registrants_enrollment_id")
+  @@map("zoom_registrants")
+  @@schema("lop_hoc")
+}
+
+model ZoomWebhookEvent {
+  id              BigInt    @id @default(autoincrement()) @map("id")
+  dedupeKey       String    @unique(map: "uq_zoom_webhook_events_dedupe_key") @map("dedupe_key")
+  eventType       String    @map("event_type")
+  eventTs         DateTime? @map("event_ts") @db.Timestamptz
+  receivedAt      DateTime  @default(now()) @map("received_at") @db.Timestamptz
+  /// Dữ liệu cá nhân của người tham gia: không log.
+  payload         Json      @map("payload")
+  processedAt     DateTime? @map("processed_at") @db.Timestamptz
+  processAttempts Int       @default(0) @map("process_attempts")
+  lastErrorCode   String?   @map("last_error_code") // mã ngắn, không chữ tự do
+  /// Mốc sớm nhất worker được xử lý lại event lỗi (backoff); NULL = xử lý ngay.
+  nextAttemptAt   DateTime? @map("next_attempt_at") @db.Timestamptz
+
+  @@index([receivedAt], map: "idx_zoom_webhook_events_received_at")
+  @@map("zoom_webhook_events")
+  @@schema("lop_hoc")
+}
+
+model ZoomParticipantInterval {
+  id              BigInt        @id @default(autoincrement()) @map("id")
+  cohortSessionId BigInt        @map("cohort_session_id")
+  meetingUuid     String        @map("meeting_uuid")
+  enrollmentId    BigInt?       @map("enrollment_id") // NULL = unmatched
+  registrantId    String?       @map("registrant_id")
+  participantKey  String        @map("participant_key")
+  /// Chỉ để staff gán tay dòng unmatched; không dùng để khớp ghi danh.
+  displayName     String?       @map("display_name")
+  joinAt          DateTime      @map("join_at") @db.Timestamptz
+  leaveAt         DateTime?     @map("leave_at") @db.Timestamptz
+  source          String        @map("source") // webhook, report
+  assignedBy      BigInt?       @map("assigned_by")
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz
+
+  cohortSession   CohortSession @relation(fields: [cohortSessionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  enrollment      Enrollment?   @relation(fields: [enrollmentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  assigner        NguoiDung?    @relation(fields: [assignedBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([meetingUuid, participantKey, joinAt, source], map: "uq_zoom_participant_intervals_dedupe")
+  @@index([cohortSessionId, enrollmentId], map: "idx_zoom_participant_intervals_session_enrollment")
+  @@map("zoom_participant_intervals")
+  @@schema("lop_hoc")
+}
+
+model ZoomRecordingFile {
+  id              BigInt        @id @default(autoincrement()) @map("id")
+  cohortSessionId BigInt        @map("cohort_session_id")
+  meetingUuid     String        @map("meeting_uuid")
+  zoomFileId      String        @map("zoom_file_id")
+  fileType        String        @map("file_type") // MP4, TRANSCRIPT, ...
+  r2Key           String?       @map("r2_key")
+  status          String        @default("pending") @map("status") // pending, copying, copied, failed
+  attempts        Int           @default(0) @map("attempts")
+  lastErrorCode   String?       @map("last_error_code") // mã ngắn, không chữ tự do
+  firstFailedAt   DateTime?     @map("first_failed_at") @db.Timestamptz
+  copiedAt        DateTime?     @map("copied_at") @db.Timestamptz
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  cohortSession   CohortSession @relation(fields: [cohortSessionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([meetingUuid, zoomFileId], map: "uq_zoom_recording_files_uuid_file")
+  @@index([cohortSessionId], map: "idx_zoom_recording_files_session")
+  @@map("zoom_recording_files")
+  @@schema("lop_hoc")
+}
+
+model VideoWatchRange {
+  id              BigInt        @id @default(autoincrement()) @map("id")
+  enrollmentId    BigInt        @map("enrollment_id")
+  cohortSessionId BigInt        @map("cohort_session_id")
+  /// Các đoạn giây đã phát thật; hợp thêm đoạn mới bằng toán tử `+` của multirange (raw SQL).
+  watched         Unsupported("int4multirange") @default(dbgenerated("'{}'::int4multirange"))
+  updatedAt       DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  enrollment      Enrollment    @relation(fields: [enrollmentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  cohortSession   CohortSession @relation(fields: [cohortSessionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([enrollmentId, cohortSessionId], map: "uq_video_watch_ranges_enrollment_session")
+  @@index([cohortSessionId], map: "idx_video_watch_ranges_session")
+  @@map("video_watch_ranges")
+  @@schema("lop_hoc")
+}
+
+model SessionVideoChapter {
+  id              BigInt        @id @default(autoincrement()) @map("id")
+  cohortSessionId BigInt        @map("cohort_session_id")
+  startSec        Int           @map("start_sec")
+  title           String        @map("title")
+  source          String        @map("source") // staff, ai
+  approvedAt      DateTime?     @map("approved_at") @db.Timestamptz
+  approvedBy      BigInt?       @map("approved_by")
+  createdBy       BigInt?       @map("created_by")
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  cohortSession   CohortSession @relation(fields: [cohortSessionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  approver        NguoiDung?    @relation("VideoChapterApprover", fields: [approvedBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  creator         NguoiDung?    @relation("VideoChapterCreator", fields: [createdBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([cohortSessionId, startSec], map: "uq_session_video_chapters_session_start")
+  @@map("session_video_chapters")
+  @@schema("lop_hoc")
+}

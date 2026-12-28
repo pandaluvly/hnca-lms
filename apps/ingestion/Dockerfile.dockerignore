@@ -1,0 +1,7 @@
+# BuildKit đọc file này thay cho .dockerignore ở root khi build bằng apps/ingestion/Dockerfile.
+**/node_modules
+**/dist
+**/.env
+**/.data
+.git
+.ai

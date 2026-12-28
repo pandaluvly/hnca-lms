@@ -1,0 +1,29 @@
+{
+  "apps/web/app/chung-nhan/[ma]/page.tsx": {
+    "tw-arbitrary": 1
+  },
+  "apps/web/app/globals.css": {
+    "css-motion": 2
+  },
+  "apps/web/components/course/SessionLocation.tsx": {
+    "tw-arbitrary": 1
+  },
+  "apps/web/components/shell/AppShell.tsx": {
+    "tw-arbitrary": 1
+  },
+  "apps/web/components/shell/TopBar.tsx": {
+    "tw-arbitrary": 1
+  },
+  "apps/web/components/staff/StaffGanLopScreen.tsx": {
+    "tw-arbitrary": 1
+  },
+  "apps/web/components/ui/card.tsx": {
+    "tw-arbitrary": 1
+  },
+  "apps/web/components/ui/dropdown.tsx": {
+    "tw-arbitrary": 1
+  },
+  "apps/web/components/ui/input.tsx": {
+    "tw-arbitrary": 1
+  }
+}

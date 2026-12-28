@@ -1,0 +1,688 @@
+@import "tailwindcss";
+@import "./tokens.generated.css";
+@import "plyr/dist/plyr.css";
+
+/* ==========================================================================
+   TOKEN HƯNG NGHIỆP CÙNG AI
+   Nguồn: thư viện Panda DS (brand HNCA, màu Sáng) → `app/tokens.generated.css`, sinh bởi
+   `scripts/gen-tokens.mjs` từ `design-tokens/` — không sửa tay. Bảng ánh xạ và Phần riêng: `.ai/DESIGN-TOKENS.md`.
+   Màu chỉ được khai ở token thư viện hoặc khối "Phần riêng" dưới đây, không hardcode trong component.
+   ========================================================================== */
+
+/* ==========================================================================
+   PHẦN RIÊNG CỦA HNCA — `.ai/DESIGN-TOKENS.md` mục "Phần riêng"
+   Không có chỗ trong token thư viện: bo góc, chiều cao control, màu Google, màu trên video, cyan trên nền navy.
+   ========================================================================== */
+:root {
+  /* Chỉ dùng trên nền tối (navy). */
+  --accent-cyan: #22d3ee;
+
+  /* ---- Nút "Đăng nhập bằng Google" (kiểu sáng) ----
+     Màu thương hiệu của Google, không phải màu HNCA: logo "G" bốn màu không được đặt trên nền màu. */
+  --google-surface: #ffffff;
+  --google-stroke: #747775;
+  --google-ink: #1f1f1f;
+
+  /* ---- Trên video (chữ chìm, trình phát bản ghi) ---- */
+  --watermark-ink: rgb(255 255 255 / 0.18);
+  --watermark-shade: rgb(0 0 0 / 0.18);
+  --video-bg: rgb(0 0 0);
+  --video-scrim: rgb(0 0 0 / 0.72);
+  --video-track: rgb(255 255 255 / 0.3);
+
+  /* ---- Layout ---- */
+  --bottom-nav-height: 56px;
+  /* Bé Thông ở trang đọc tài liệu: ngăn phải từ 1024 (Figma 552:5802) và thanh nổi đã thu (Figma 555:5886). */
+  --hnca-ngan-be-thong: 440px;
+  --hnca-thanh-be-thong: 64px;
+  /* Ngăn phải "Quy chuẩn viết bài" của trình soạn bài (Figma 563:6647). */
+  --hnca-ngan-quy-chuan: 480px;
+
+  /* ---- Mục Tài liệu (Figma 531:7677, 531:8056) ---- */
+  --hnca-cot-phu: 340px;
+  --hnca-anh-ghim-tablet: 280px;
+  --hnca-anh-dong-tablet: 128px;
+  --hnca-anh-dong: 176px;
+  --hnca-muc-luc: 232px;
+
+  /* ---- Cỡ chữ bài đọc trên điện thoại (Figma 499:5136; mô tả style `text/reading-*`): từ 768 dùng token thư viện ---- */
+  --hnca-reading-title-size-dt: 30px;
+  --hnca-reading-title-line-dt: 38px;
+  --hnca-reading-h2-size-dt: 22px;
+  --hnca-reading-h2-line-dt: 30px;
+  --hnca-reading-h3-size-dt: 19px;
+  --hnca-reading-h3-line-dt: 28px;
+  --hnca-reading-body-size-dt: 17px;
+  --hnca-reading-body-line-dt: 28px;
+
+  /* ---- Radius (không lấy `radius.*` của thư viện) ---- */
+  --radius: 12px;
+  --radius-lg: 18px;
+  --radius-pill: 999px;
+  /* Chip vai ở topbar: góc vuông 6px (Figma `Chip vai` 63:33), không trùng bậc nào ở trên. */
+  --hnca-radius-chip: 6px;
+  /* Menu tài khoản (Figma 285:2587): panel bo 8, mục bo 4. */
+  --hnca-radius-menu: 8px;
+  --hnca-radius-menu-item: 4px;
+
+  /* ---- Bề rộng khung trang (bố cục riêng của hnca; Figma ghi 213:678, 213:2493) ---- */
+  --hnca-khung-dt: 430px;
+  --hnca-khung-tablet: 592px;
+  --hnca-khung-rong: 1052px;
+  --hnca-khung-trang: 1200px;
+
+  /* ---- Chiều cao control (không lấy `size.control-*` của thư viện) ---- */
+  --hnca-control-lg: 52px;
+  --hnca-control-md: 48px;
+}
+
+/* ==========================================================================
+   ÁNH XẠ SANG BIẾN shadcn — `.ai/DESIGN-SYSTEM.md §4.1`
+   shadcn đọc bộ tên CỐ ĐỊNH. Thiếu biến nào thì component đó rơi về màu demo,
+   tức là để shadcn quyết định diện mạo — đúng thứ Panda cấm.
+   ========================================================================== */
+:root {
+  --background: var(--color-surface-page);
+  --foreground: var(--color-text-primary);
+
+  --card: var(--color-surface-raised);
+  --card-foreground: var(--color-text-primary);
+  --popover: var(--color-surface-raised);
+  --popover-foreground: var(--color-text-primary);
+
+  --primary: var(--color-primary-strong);
+  --primary-foreground: var(--color-primary-on-strong);
+
+  --secondary: var(--color-surface-muted);
+  --secondary-foreground: var(--color-text-primary);
+
+  /* ⚠️ BẪY LỚN NHẤT: trong shadcn `--muted` là màu NỀN, `--muted-foreground`
+     mới là mực. Gán mực đậm vào `--muted` thì mọi `bg-muted` (skeleton, chip,
+     vùng chìm) thành nền nâu đen. */
+  --muted: var(--color-surface-muted);
+  --muted-foreground: var(--color-text-secondary);
+
+  /* Cyan chỉ dùng trên nền tối, không dùng làm nền hover. */
+  --accent: var(--color-primary-fill);
+  --accent-foreground: var(--color-primary-strong);
+
+  --destructive: var(--color-danger-strong);
+  --destructive-foreground: var(--color-danger-on-strong);
+
+  --border: var(--color-border-default);
+  --input: var(--color-border-control);
+
+  /* Focus ring dùng màu focus của thư viện để luôn tách biệt rõ. */
+  --ring: var(--color-border-focus);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-accent-cyan: var(--accent-cyan);
+  --color-google-surface: var(--google-surface);
+  --color-google-stroke: var(--google-stroke);
+  --color-google-ink: var(--google-ink);
+
+  --radius-DEFAULT: var(--radius);
+  --radius-lg: var(--radius-lg);
+
+  --font-sans: var(--font-family-body);
+  --font-heading: var(--font-family-heading);
+
+  --shadow-elevation-1: var(--elevation-1);
+  --shadow-elevation-2: var(--elevation-2);
+  --shadow-elevation-3: var(--elevation-3);
+
+  --ease-standard: var(--motion-easing-standard);
+  --ease-enter: var(--motion-easing-enter);
+  --ease-exit: var(--motion-easing-exit);
+  --default-transition-duration: var(--motion-duration-fast);
+  --default-transition-timing-function: var(--motion-easing-standard);
+}
+
+/* ==========================================================================
+   Nền tảng
+   ========================================================================== */
+/* Trong @layer base: utility màu viền của Tailwind (border-primary, border-b-border-brand, border-input…) nằm ở
+   layer utilities nên thắng rule này; ngoài layer thì rule này thắng và nuốt mọi màu viền. */
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-family-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-family-heading);
+}
+
+/* Số liệu (giờ, đếm ngược, tiến độ) KHÔNG được giật ngang khi đổi chữ số. */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* MỘT chuẩn focus duy nhất — DESIGN-TOKENS §5 (Focus).
+   `:focus-visible` chứ không `:focus`: chuột bấm không nên hiện vòng, bàn phím thì phải. */
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* BB-4. Đồng hồ đếm ngược đã đếm theo PHÚT nên không nằm trong diện này,
+   nhưng skeleton và mọi transition thì có. `animation-delay` cũng về 0 để
+   skeleton hiện ngay thay vì vô hình trong `--motion-duration-slow`. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Vùng đo sơ đồ mermaid (components/tai-lieu/MermaidKhoi.tsx): đặc hiệu hơn `*` ở khối trên nên thắng, mermaid đo đúng vị trí cuối. */
+.hn-vung-so-do,
+.hn-vung-so-do * {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* ==========================================================================
+   KIỂU CHỮ THEO VAI — `.ai/DESIGN-TOKENS.md`
+   `kieu-<tên>` ứng đúng một text style Figma `text/<tên>` của thư viện; giá trị lấy từ `--text-<tên>-*`
+   trong `app/tokens.generated.css`, không viết số ở đây. Tên là `kieu-*` chứ không phải `text-*`: `twMerge`
+   (`lib/utils.ts`) coi `text-body` là lớp màu chữ và xoá nó khi cùng `cn()` với `text-text-tertiary`.
+   Chỉ đặt font · cỡ · dòng · đậm · giãn chữ; màu do nơi dùng chọn.
+   ========================================================================== */
+@utility kieu-display {
+  font-family: var(--text-display-font-family);
+  font-size: var(--text-display-font-size);
+  line-height: var(--text-display-line-height);
+  font-weight: var(--text-display-font-weight);
+  letter-spacing: var(--text-display-letter-spacing);
+}
+
+@utility kieu-headline {
+  font-family: var(--text-headline-font-family);
+  font-size: var(--text-headline-font-size);
+  line-height: var(--text-headline-line-height);
+  font-weight: var(--text-headline-font-weight);
+  letter-spacing: var(--text-headline-letter-spacing);
+}
+
+@utility kieu-title {
+  font-family: var(--text-title-font-family);
+  font-size: var(--text-title-font-size);
+  line-height: var(--text-title-line-height);
+  font-weight: var(--text-title-font-weight);
+  letter-spacing: var(--text-title-letter-spacing);
+}
+
+@utility kieu-title-sm {
+  font-family: var(--text-title-sm-font-family);
+  font-size: var(--text-title-sm-font-size);
+  line-height: var(--text-title-sm-line-height);
+  font-weight: var(--text-title-sm-font-weight);
+  letter-spacing: var(--text-title-sm-letter-spacing);
+}
+
+@utility kieu-body {
+  font-family: var(--text-body-font-family);
+  font-size: var(--text-body-font-size);
+  line-height: var(--text-body-line-height);
+  font-weight: var(--text-body-font-weight);
+  letter-spacing: var(--text-body-letter-spacing);
+}
+
+@utility kieu-body-strong {
+  font-family: var(--text-body-strong-font-family);
+  font-size: var(--text-body-strong-font-size);
+  line-height: var(--text-body-strong-line-height);
+  font-weight: var(--text-body-strong-font-weight);
+  letter-spacing: var(--text-body-strong-letter-spacing);
+}
+
+@utility kieu-body-admin {
+  font-family: var(--text-body-admin-font-family);
+  font-size: var(--text-body-admin-font-size);
+  line-height: var(--text-body-admin-line-height);
+  font-weight: var(--text-body-admin-font-weight);
+  letter-spacing: var(--text-body-admin-letter-spacing);
+}
+
+@utility kieu-body-admin-strong {
+  font-family: var(--text-body-admin-strong-font-family);
+  font-size: var(--text-body-admin-strong-font-size);
+  line-height: var(--text-body-admin-strong-line-height);
+  font-weight: var(--text-body-admin-strong-font-weight);
+  letter-spacing: var(--text-body-admin-strong-letter-spacing);
+}
+
+@utility kieu-label {
+  font-family: var(--text-label-font-family);
+  font-size: var(--text-label-font-size);
+  line-height: var(--text-label-line-height);
+  font-weight: var(--text-label-font-weight);
+  letter-spacing: var(--text-label-letter-spacing);
+}
+
+@utility kieu-label-sm {
+  font-family: var(--text-label-sm-font-family);
+  font-size: var(--text-label-sm-font-size);
+  line-height: var(--text-label-sm-line-height);
+  font-weight: var(--text-label-sm-font-weight);
+  letter-spacing: var(--text-label-sm-letter-spacing);
+}
+
+@utility kieu-caption {
+  font-family: var(--text-caption-font-family);
+  font-size: var(--text-caption-font-size);
+  line-height: var(--text-caption-line-height);
+  font-weight: var(--text-caption-font-weight);
+  letter-spacing: var(--text-caption-letter-spacing);
+}
+
+/* Thân bài theo khu: học viên và trang ngoài khung 16/24 (`text/body`), quản trị và giảng viên 14/22
+   (`text/body-admin`). `AppShell` đặt `data-khu` ở phần tử gốc; trang không qua `AppShell` giữ 16. */
+:root {
+  --than-font-family: var(--text-body-font-family);
+  --than-font-size: var(--text-body-font-size);
+  --than-line-height: var(--text-body-line-height);
+  --than-font-weight: var(--text-body-font-weight);
+  --than-letter-spacing: var(--text-body-letter-spacing);
+  --than-strong-font-family: var(--text-body-strong-font-family);
+  --than-strong-font-size: var(--text-body-strong-font-size);
+  --than-strong-line-height: var(--text-body-strong-line-height);
+  --than-strong-font-weight: var(--text-body-strong-font-weight);
+  --than-strong-letter-spacing: var(--text-body-strong-letter-spacing);
+}
+
+[data-khu="quan-tri"],
+[data-khu="giang-vien"] {
+  --than-font-family: var(--text-body-admin-font-family);
+  --than-font-size: var(--text-body-admin-font-size);
+  --than-line-height: var(--text-body-admin-line-height);
+  --than-font-weight: var(--text-body-admin-font-weight);
+  --than-letter-spacing: var(--text-body-admin-letter-spacing);
+  --than-strong-font-family: var(--text-body-admin-strong-font-family);
+  --than-strong-font-size: var(--text-body-admin-strong-font-size);
+  --than-strong-line-height: var(--text-body-admin-strong-line-height);
+  --than-strong-font-weight: var(--text-body-admin-strong-font-weight);
+  --than-strong-letter-spacing: var(--text-body-admin-strong-letter-spacing);
+}
+
+@utility kieu-than {
+  font-family: var(--than-font-family);
+  font-size: var(--than-font-size);
+  line-height: var(--than-line-height);
+  font-weight: var(--than-font-weight);
+  letter-spacing: var(--than-letter-spacing);
+}
+
+@utility kieu-than-strong {
+  font-family: var(--than-strong-font-family);
+  font-size: var(--than-strong-font-size);
+  line-height: var(--than-strong-line-height);
+  font-weight: var(--than-strong-font-weight);
+  letter-spacing: var(--than-strong-letter-spacing);
+}
+
+/* Kiểu chữ đọc bài dài: `text/reading-*` (thư viện 1.5.0). Dưới 768 dùng cỡ điện thoại ở khối PHẦN RIÊNG. */
+@utility kieu-reading-title {
+  font-family: var(--text-reading-title-font-family);
+  font-size: var(--hnca-reading-title-size-dt);
+  line-height: var(--hnca-reading-title-line-dt);
+  font-weight: var(--text-reading-title-font-weight);
+  letter-spacing: var(--text-reading-title-letter-spacing);
+  @variant md {
+    font-size: var(--text-reading-title-font-size);
+    line-height: var(--text-reading-title-line-height);
+  }
+}
+
+@utility kieu-reading-h2 {
+  font-family: var(--text-reading-h2-font-family);
+  font-size: var(--hnca-reading-h2-size-dt);
+  line-height: var(--hnca-reading-h2-line-dt);
+  font-weight: var(--text-reading-h2-font-weight);
+  letter-spacing: var(--text-reading-h2-letter-spacing);
+  @variant md {
+    font-size: var(--text-reading-h2-font-size);
+    line-height: var(--text-reading-h2-line-height);
+  }
+}
+
+@utility kieu-reading-h3 {
+  font-family: var(--text-reading-h3-font-family);
+  font-size: var(--hnca-reading-h3-size-dt);
+  line-height: var(--hnca-reading-h3-line-dt);
+  font-weight: var(--text-reading-h3-font-weight);
+  letter-spacing: var(--text-reading-h3-letter-spacing);
+  @variant md {
+    font-size: var(--text-reading-h3-font-size);
+    line-height: var(--text-reading-h3-line-height);
+  }
+}
+
+@utility kieu-reading-body {
+  font-family: var(--text-reading-body-font-family);
+  font-size: var(--hnca-reading-body-size-dt);
+  line-height: var(--hnca-reading-body-line-dt);
+  font-weight: var(--text-reading-body-font-weight);
+  letter-spacing: var(--text-reading-body-letter-spacing);
+  @variant md {
+    font-size: var(--text-reading-body-font-size);
+    line-height: var(--text-reading-body-line-height);
+  }
+}
+
+@keyframes hn-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* Xuất hiện MỀM cho thứ CHÈN VÀO giữa chừng — hộp xác nhận, thông báo kết quả,
+   màn rỗng/lỗi/403 khi chuyển từ skeleton sang.
+   Thời lượng `--motion-duration-base`, đường cong `--motion-easing-enter` (`DESIGN-TOKENS §6`).
+   Chỉ 6px và chỉ chạy MỘT lần: đây là báo hiệu "có thứ mới ở đây", không phải trang trí.
+   Dịch theo trục Y thay vì đổi `height` vì `height:auto` không nội suy được — ép nó
+   là mời thêm một loại giật khác.
+   Khi `prefers-reduced-motion`: khối BB-4 ép mọi animation về 0.01ms, riêng bốn lớp vào/ra (`hn-hien-len`,
+   `hn-vao-khoi`, `hn-panel-vao`, `hn-panel-ra`) chạy lại chỉ bằng mờ dần trong `--motion-duration-slow`
+   (120ms ở token giảm chuyển động), không dịch chuyển — khối cuối phần này. */
+@keyframes hn-hien-len {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.hn-hien-len {
+  animation: hn-hien-len var(--motion-duration-base) var(--motion-easing-enter) both;
+}
+
+/* Cùng keyframes cho KHỐI LỚN bọc nội dung trang / cụm có sheet `fixed` bên trong.
+   Fill `backwards` thay vì `both`: animation opacity còn hiệu lực sau khi kết thúc thì phần tử
+   vẫn giữ ngữ cảnh xếp chồng riêng, và sheet `z-modal` của trợ lý bị nhốt dưới header/nav.
+   Với `backwards`, hết animation là phần tử trở về trạng thái tĩnh, không còn ngữ cảnh nào. */
+.hn-vao-khoi {
+  animation: hn-hien-len var(--motion-duration-base) var(--motion-easing-enter) backwards;
+}
+
+/* Skeleton tải trang: vô hình trong `--motion-duration-slow` đầu rồi mới mờ dần vào. Fill `backwards`
+   giữ `opacity: 0` suốt thời gian trễ, nên dữ liệu về trước ngưỡng thì skeleton chưa từng hiện.
+   Chỉ đổi opacity (không dịch chuyển) vì khối xám phải đứng yên đúng chỗ nội dung sẽ vào. */
+@keyframes hn-mo-dan {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.hn-hien-tre {
+  animation: hn-mo-dan var(--motion-duration-base) var(--motion-easing-enter) var(--motion-duration-slow) backwards;
+}
+
+/* Sheet trợ lý trên mobile: trượt lên + mờ dần khi mở, ngược lại khi đóng.
+   Cùng `--motion-duration-base` với `hn-hien-len`; vào dùng `--motion-easing-enter`, đóng dùng `--motion-easing-exit`
+   (ease-in). `both` giữ trạng thái cuối nên sheet đang đóng đã trong suốt cho tới lúc `AssistantSlot` gỡ nó khỏi cây. */
+@keyframes hn-panel-vao {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes hn-panel-ra {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+.hn-panel-vao {
+  animation: hn-panel-vao var(--motion-duration-base) var(--motion-easing-enter) both;
+}
+
+.hn-panel-ra {
+  animation: hn-panel-ra var(--motion-duration-base) var(--motion-easing-exit) both;
+}
+
+@keyframes hn-mo-mat {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* Giảm chuyển động: bốn lớp vào/ra ở trên không bị ép về 0.01ms như phần còn lại (khối BB-4) — chúng là phản hồi
+   "có thứ vừa hiện/biến" nên giữ lại, nhưng chỉ đổi `opacity` (vào: `hn-mo-dan`, ra: `hn-mo-mat`), không dịch chuyển,
+   trong `--motion-duration-slow` (token giảm chuyển động đặt 120ms). Lớp có độ ưu tiên cao hơn `*` nên thắng `!important` của BB-4;
+   `.hn-hien-tre` và Plyr vẫn tắt như cũ. */
+@media (prefers-reduced-motion: reduce) {
+  .hn-hien-len,
+  .hn-vao-khoi,
+  .hn-panel-vao {
+    animation-name: hn-mo-dan;
+    animation-duration: var(--motion-duration-slow) !important;
+  }
+
+  .hn-panel-ra {
+    animation-name: hn-mo-mat;
+    animation-duration: var(--motion-duration-slow) !important;
+  }
+}
+
+/* Trạng thái tắt (ui-patterns §3b): KHÔNG làm mờ cả phần tử. Luật toàn trang chỉ còn con trỏ; màu tắt (nền, viền, chữ,
+   icon) do từng loại control tự mang: `Button`, `Input`/`Textarea`, `Dropdown`, `Switch`, `Choice`, và nút chữ dựng tay
+   (lớp `disabled:text-text-on-disabled`). `opacity/disabled` chỉ dành cho icon hoặc ảnh đứng một mình. */
+[disabled],
+[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+/* ==========================================================================
+   TRÌNH PHÁT BẢN GHI (Plyr) — `components/course/PlyrPlayer.tsx`
+   Plyr tự mang màu và cỡ riêng. Mọi màu ở đây trỏ về token ở trên; không hex mới.
+   Cỡ chạm ≥ 44 px (DESIGN-TOKENS §5). Focus theo chuẩn toàn trang (DESIGN-TOKENS §5): 2px liền, `--ring`, offset 2px.
+   ========================================================================== */
+.hn-plyr {
+  --plyr-color-main: var(--primary);
+  --plyr-font-family: var(--font-family-body);
+  --plyr-font-size-base: var(--text-body-admin-font-size);
+  --plyr-font-size-small: var(--text-body-admin-font-size);
+  --plyr-font-size-time: var(--text-body-admin-font-size);
+  --plyr-font-size-menu: var(--text-body-font-size);
+  --plyr-video-background: var(--video-bg);
+  --plyr-control-icon-size: 20px;
+  --plyr-control-radius: var(--radius);
+  --plyr-focus-visible-color: var(--ring);
+
+  --plyr-video-controls-background: var(--video-scrim);
+  --plyr-video-control-color: var(--primary-foreground);
+  --plyr-video-control-color-hover: var(--primary-foreground);
+  --plyr-video-control-background-hover: var(--primary);
+  --plyr-video-progress-buffered-background: var(--video-track);
+  --plyr-video-range-track-background: var(--video-track);
+  --plyr-progress-loading-background: var(--video-track);
+  --plyr-range-thumb-background: var(--primary-foreground);
+  --plyr-range-thumb-shadow: var(--elevation-1);
+
+  --plyr-captions-background: var(--video-scrim);
+  --plyr-captions-text-color: var(--primary-foreground);
+
+  --plyr-menu-background: var(--color-surface-raised);
+  --plyr-menu-color: var(--color-text-primary);
+  --plyr-menu-radius: var(--radius);
+  --plyr-menu-shadow: var(--elevation-2);
+  --plyr-menu-arrow-color: var(--color-text-secondary);
+  --plyr-menu-back-border-color: var(--color-border-default);
+  --plyr-menu-back-border-shadow-color: var(--color-surface-raised);
+  --plyr-tooltip-background: var(--color-surface-raised);
+  --plyr-tooltip-color: var(--color-text-primary);
+  --plyr-tooltip-radius: var(--radius);
+  --plyr-tooltip-shadow: var(--elevation-2);
+}
+
+/* Khung là container cỡ `size`: bố cục dải điều khiển và chiều cao tối đa của menu theo CỠ KHUNG (cqw/cqh), không theo cửa
+   sổ trình duyệt — cùng một khung 716 px có thể nằm trong cửa sổ rộng hay hẹp. Khung có cỡ xác định (aspect-video). */
+.hn-plyr {
+  container-type: size;
+}
+
+.hn-plyr .plyr {
+  --hn-dai-cao: 64px;
+  height: 100%;
+}
+
+/* Chữ phụ đề nâng lên đúng bằng chiều cao dải điều khiển (Plyr mặc định nâng 40 px, dải hai hàng cao hơn thế nên chữ chui
+   xuống dưới dải). */
+.hn-plyr .plyr:not(.plyr--hide-controls) .plyr__controls:not(:empty) ~ .plyr__captions {
+  transform: translateY(calc(-1 * var(--hn-dai-cao)));
+}
+
+/* Dải điều khiển là một thanh đặc ở đáy khung: thanh tua và các nút cùng nằm trên nền `--video-scrim`, không có đoạn
+   chuyển mờ nào để một hàng trông như nổi giữa hình. */
+.hn-plyr .plyr__controls {
+  padding-top: var(--plyr-control-spacing, 10px);
+}
+
+/* Chỉ NÚT điều khiển trong dải (kể cả nút cài đặt trong `.plyr__menu` và nút tắt tiếng trong `.plyr__volume`) mới ≥ 44 px,
+   căn giữa biểu tượng. Mục trong menu cũng là `.plyr__control` nằm trong `.plyr__controls` nhưng phải giữ bố cục hai đầu
+   của Plyr (nhãn bên trái, giá trị và mũi tên bên phải), nên loại trừ ra. */
+.hn-plyr .plyr__controls .plyr__control:not(.plyr__menu__container .plyr__control) {
+  align-items: center;
+  display: inline-flex;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0;
+}
+
+.hn-plyr .plyr__menu__container .plyr__control {
+  min-height: 44px;
+}
+
+/* Menu nằm trọn trong khung: cao tối đa = chiều cao khung trừ phần dưới menu (dải điều khiển) và một khe; quá thì cuộn. */
+.hn-plyr .plyr__menu__container {
+  max-height: calc(100cqh - 72px);
+  overflow-y: auto;
+}
+
+/* Mũi tên chỉ xuống nút cài đặt nằm ngoài đáy menu; menu cuộn được thì mũi tên bị cắt và làm hiện thanh cuộn thừa. */
+.hn-plyr .plyr__menu__container::after {
+  display: none;
+}
+
+/* Phần chưa có chữ chạy theo video (không có `<track>`) thì không vẽ nút phụ đề: một nút bấm không có tác dụng là nút chết.
+   Đặt SAU luật cỡ nút ở trên và cùng độ ưu tiên với nó, để `display: none` thắng `display: inline-flex`. */
+.hn-plyr[data-phu-de="khong"] .plyr__controls .plyr__control[data-plyr="captions"] {
+  display: none;
+}
+
+.hn-plyr .plyr__control--overlaid {
+  align-items: center;
+  justify-content: center;
+  min-height: 64px;
+  min-width: 64px;
+  padding: 0;
+}
+
+.hn-plyr .plyr--full-ui input[type="range"] {
+  height: 44px;
+}
+
+.hn-plyr .plyr :focus-visible,
+.hn-plyr .plyr__control:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.hn-plyr .plyr--full-ui input[type="range"]:focus-visible::-webkit-slider-runnable-track {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.hn-plyr .plyr--full-ui input[type="range"]:focus-visible::-moz-range-track {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Khung hẹp (< 560 px, đo theo khung chứ không theo cửa sổ): thanh tua + thời gian một hàng riêng trong dải, các nút một
+   hàng dưới. Bảy nút 44 px vừa một hàng 360 px; nút tắt tiếng bỏ đi vì điện thoại có phím âm lượng. */
+@container (max-width: 559px) {
+  .hn-plyr .plyr {
+    --hn-dai-cao: 104px;
+  }
+
+  .hn-plyr .plyr__controls {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  .hn-plyr .plyr__controls > .plyr__progress__container {
+    flex: 1 0 calc(100% - 64px);
+    order: -2;
+  }
+
+  .hn-plyr .plyr__controls > .plyr__time {
+    flex: 0 0 56px;
+    order: -1;
+    text-align: right;
+  }
+
+  .hn-plyr .plyr__controls > .plyr__volume {
+    display: none;
+  }
+}

@@ -1,0 +1,6 @@
+boto3==1.43.114
+faster-whisper==1.2.1
+httpx==0.28.1
+numpy>=1.26,<3
+sentry-sdk==2.70.0
+tzdata==2026.5

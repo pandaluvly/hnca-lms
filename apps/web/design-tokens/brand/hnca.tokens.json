@@ -1,0 +1,284 @@
+{
+  "$description": "Brand mode \"HNCA\". Chọn ĐÚNG MỘT file brand cho mỗi app. Figma \"Panda DS — Mẫu\" gAXpIooe6vAGpVNPFjT4vN. Sinh tự động — KHÔNG sửa tay, sửa ở Figma rồi xuất lại.",
+  "brand": {
+    "primary-fill": {
+      "$type": "color",
+      "$value": "{primitive.hnca.primary-fill}"
+    },
+    "primary-soft": {
+      "$type": "color",
+      "$value": "{primitive.blue.200}"
+    },
+    "primary-ink": {
+      "$type": "color",
+      "$value": "{primitive.blue.700}"
+    },
+    "primary-strong": {
+      "$type": "color",
+      "$value": "{primitive.blue.600}"
+    },
+    "on-primary-strong": {
+      "$type": "color",
+      "$value": "{primitive.base.white}"
+    },
+    "ink": {
+      "$type": "color",
+      "$value": "{primitive.hnca.navy}"
+    },
+    "page": {
+      "$type": "color",
+      "$value": "{primitive.hnca.page}"
+    },
+    "muted": {
+      "$type": "color",
+      "$value": "{primitive.hnca.muted}"
+    },
+    "dark-primary-fill": {
+      "$type": "color",
+      "$value": "{primitive.alpha.blue-16}"
+    },
+    "dark-primary-soft": {
+      "$type": "color",
+      "$value": "{primitive.alpha.blue-32}"
+    },
+    "dark-primary-ink": {
+      "$type": "color",
+      "$value": "{primitive.blue.300}"
+    },
+    "dark-primary-strong": {
+      "$type": "color",
+      "$value": "{primitive.blue.600}"
+    },
+    "dark-on-primary-strong": {
+      "$type": "color",
+      "$value": "{primitive.base.white}"
+    },
+    "dark-focus": {
+      "$type": "color",
+      "$value": "{primitive.blue.300}"
+    },
+    "success-fill": {
+      "$type": "color",
+      "$value": "{primitive.hnca.success-fill}"
+    },
+    "dark-success-fill": {
+      "$type": "color",
+      "$value": "{primitive.hnca.dark-success-fill}"
+    },
+    "success-soft": {
+      "$type": "color",
+      "$value": "{primitive.hnca.success-soft}"
+    },
+    "dark-success-soft": {
+      "$type": "color",
+      "$value": "{primitive.hnca.dark-success-soft}"
+    },
+    "success-ink": {
+      "$type": "color",
+      "$value": "{primitive.hnca.success-ink}"
+    },
+    "dark-success-ink": {
+      "$type": "color",
+      "$value": "{primitive.hnca.dark-success-ink}"
+    },
+    "success-strong": {
+      "$type": "color",
+      "$value": "{primitive.hnca.success-ink}"
+    },
+    "dark-success-strong": {
+      "$type": "color",
+      "$value": "{primitive.hnca.dark-success-strong}"
+    },
+    "warning-fill": {
+      "$type": "color",
+      "$value": "{primitive.hnca.warning-fill}"
+    },
+    "dark-warning-fill": {
+      "$type": "color",
+      "$value": "{primitive.hnca.dark-warning-fill}"
+    },
+    "warning-soft": {
+      "$type": "color",
+      "$value": "{primitive.hnca.warning-soft}"
+    },
+    "dark-warning-soft": {
+      "$type": "color",
+      "$value": "{primitive.hnca.dark-warning-soft}"
+    },
+    "warning-ink": {
+      "$type": "color",
+      "$value": "{primitive.hnca.warning-ink}"
+    },
+    "dark-warning-ink": {
+      "$type": "color",
+      "$value": "{primitive.hnca.dark-warning-ink}"
+    },
+    "warning-strong": {
+      "$type": "color",
+      "$value": "{primitive.hnca.warning-ink}"
+    },
+    "dark-warning-strong": {
+      "$type": "color",
+      "$value": "{primitive.hnca.dark-warning-strong}"
+    },
+    "danger-fill": {
+      "$type": "color",
+      "$value": "{primitive.hnca.danger-fill}"
+    },
+    "dark-danger-fill": {
+      "$type": "color",
+      "$value": "{primitive.hnca.dark-danger-fill}"
+    },
+    "danger-soft": {
+      "$type": "color",
+      "$value": "{primitive.hnca.danger-soft}"
+    },
+    "dark-danger-soft": {
+      "$type": "color",
+      "$value": "{primitive.hnca.dark-danger-soft}"
+    },
+    "danger-ink": {
+      "$type": "color",
+      "$value": "{primitive.hnca.danger-ink}"
+    },
+    "dark-danger-ink": {
+      "$type": "color",
+      "$value": "{primitive.hnca.dark-danger-ink}"
+    },
+    "danger-strong": {
+      "$type": "color",
+      "$value": "{primitive.hnca.danger-ink}"
+    },
+    "dark-danger-strong": {
+      "$type": "color",
+      "$value": "{primitive.hnca.dark-danger-strong}"
+    },
+    "info-fill": {
+      "$type": "color",
+      "$value": "{primitive.blue.50}"
+    },
+    "dark-info-fill": {
+      "$type": "color",
+      "$value": "{primitive.alpha.blue6-18}"
+    },
+    "info-soft": {
+      "$type": "color",
+      "$value": "{primitive.blue.200}"
+    },
+    "dark-info-soft": {
+      "$type": "color",
+      "$value": "{primitive.alpha.blue6-34}"
+    },
+    "info-ink": {
+      "$type": "color",
+      "$value": "{primitive.blue.700}"
+    },
+    "dark-info-ink": {
+      "$type": "color",
+      "$value": "{primitive.blue.300}"
+    },
+    "info-strong": {
+      "$type": "color",
+      "$value": "{primitive.blue.600}"
+    },
+    "dark-info-strong": {
+      "$type": "color",
+      "$value": "{primitive.blue.500}"
+    },
+    "text-primary": {
+      "$type": "color",
+      "$value": "{primitive.gray.800}"
+    },
+    "text-tertiary": {
+      "$type": "color",
+      "$value": "{primitive.hnca.text-tertiary}"
+    },
+    "link": {
+      "$type": "color",
+      "$value": "{primitive.blue.600}"
+    },
+    "focus": {
+      "$type": "color",
+      "$value": "{primitive.blue.600}"
+    },
+    "border-default": {
+      "$type": "color",
+      "$value": "{primitive.hnca.border}"
+    },
+    "border-separator": {
+      "$type": "color",
+      "$value": "{primitive.hnca.border}"
+    },
+    "border-strong": {
+      "$type": "color",
+      "$value": "{primitive.hnca.border-strong}"
+    },
+    "scrim": {
+      "$type": "color",
+      "$value": "{primitive.hnca.scrim}"
+    },
+    "chart-1": {
+      "$type": "color",
+      "$value": "{primitive.blue.600}"
+    }
+  },
+  "font": {
+    "family-body": {
+      "$type": "fontFamily",
+      "$value": "Inter"
+    },
+    "family-heading": {
+      "$type": "fontFamily",
+      "$value": "Be Vietnam Pro"
+    },
+    "family-mono": {
+      "$type": "fontFamily",
+      "$value": "JetBrains Mono"
+    },
+    "style-regular": {
+      "$type": "fontWeight",
+      "$value": 400,
+      "$extensions": {
+        "com.figma": {
+          "fontStyle": "Regular"
+        }
+      }
+    },
+    "style-medium": {
+      "$type": "fontWeight",
+      "$value": 500,
+      "$extensions": {
+        "com.figma": {
+          "fontStyle": "Medium"
+        }
+      }
+    },
+    "style-semibold": {
+      "$type": "fontWeight",
+      "$value": 600,
+      "$extensions": {
+        "com.figma": {
+          "fontStyle": "Semi Bold"
+        }
+      }
+    },
+    "style-heading-semibold": {
+      "$type": "fontWeight",
+      "$value": 600,
+      "$extensions": {
+        "com.figma": {
+          "fontStyle": "SemiBold"
+        }
+      }
+    },
+    "style-heading-bold": {
+      "$type": "fontWeight",
+      "$value": 700,
+      "$extensions": {
+        "com.figma": {
+          "fontStyle": "Bold"
+        }
+      }
+    }
+  }
+}

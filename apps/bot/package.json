@@ -1,0 +1,31 @@
+{
+  "name": "@hnca/bot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "eslint . --max-warnings=0",
+    "predev": "pnpm --filter @hnca/assistant build",
+    "dev": "tsx watch src/bot.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/bot.js",
+    "test": "tsx --test $(find src -name '*.spec.ts')",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "grammy": "^1.27.0",
+    "ai": "^7.0.107",
+    "@ai-sdk/anthropic": "^4.0.58",
+    "@ai-sdk/openai": "^4.0.71",
+    "@ai-sdk/google": "^4.0.76",
+    "zod": "^3.23.8",
+    "@hnca/assistant": "workspace:*",
+    "@hnca/shared": "workspace:*",
+    "dotenv": "^16.4.5"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.4",
+    "tsx": "^4.16.2",
+    "@types/node": "^20.14.10"
+  }
+}

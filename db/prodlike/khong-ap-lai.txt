@@ -1,0 +1,13 @@
+# Migration có nhắc tên role (hnca_api_user / hnca_worker_user / hnca_zalobot_user) nhưng KHÔNG áp lại được
+# lần thứ hai (CREATE TABLE không IF NOT EXISTS, ADD CONSTRAINT không DROP trước…).
+#
+# Một nguồn cho hai nơi đọc:
+#   - db/prodlike/setup.sh, bước 4/4: bỏ qua các file này khi áp lại migration có khối quyền.
+#   - tests/invariants/db-migration-role-reapply.test.mjs: mọi migration nhắc tên role mà KHÔNG nằm ở đây
+#     phải áp lại được; mọi file nằm ở đây phải thật sự không áp lại được.
+#
+# Mỗi dòng một tên file trong db/migrations/ (không đường dẫn). Dòng bắt đầu bằng # và dòng trống bị bỏ qua.
+# Thêm dòng vào đây là việc có chủ đích: ưu tiên làm migration idempotent; chỉ liệt kê khi quyền của file
+# đã nằm sẵn trong db/grants/*.sql nên bỏ qua việc áp lại không làm mất quyền (giả định A3 ở setup.sh).
+029_assistant_turn_attachments.sql
+037_programs.sql

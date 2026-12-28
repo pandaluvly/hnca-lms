@@ -1,0 +1,24 @@
+{
+  "name": "hnca",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@9.15.9",
+  "scripts": {
+    "dev:api": "pnpm --filter @hnca/api dev",
+    "dev:bot": "pnpm --filter @hnca/bot dev",
+    "build": "pnpm -r build",
+    "migrate": "node --env-file=.env db/run-migrations.mjs",
+    "check:grants": "node scripts/check-db-grants.mjs",
+    "check:ui-tokens": "node scripts/check-ui-tokens.mjs",
+    "check:ui-glyphs": "node scripts/check-ui-glyphs.mjs",
+    "lint": "eslint . --max-warnings=0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.15.0",
+    "eslint": "^9.15.0",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "pg": "^8.11.5",
+    "typescript-eslint": "^8.15.0"
+  }
+}

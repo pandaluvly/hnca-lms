@@ -1,0 +1,8 @@
+# Build context là gốc repo cho api, bot, worker, zalo-bot và web. Ingestion dùng
+# `apps/ingestion/Dockerfile.dockerignore`, stt build với context `apps/stt` và `.dockerignore` riêng.
+# Không đưa secret cục bộ, cây git hay node_modules vào context.
+.git
+**/node_modules
+**/.env
+**/.env.*
+!**/.env.example

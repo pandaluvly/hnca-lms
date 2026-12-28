@@ -1,0 +1,949 @@
+# CI (verify only, KHÔNG deploy) — xem `docs/spec/10. SPEC-testing.md §11`.
+# Deploy vẫn thủ công qua Coolify (git-push trigger/UI), theo
+# `docs/spec/09. SPEC-deployment.md §12.5` — workflow này không có job deploy nào.
+#
+# Coverage: `apps/api` chạy `jest --coverage` để ĐO và in ra log — KHÔNG
+# gate build (không có bước fail khi dưới ngưỡng), theo
+# `docs/spec/10. SPEC-testing.md §12`: chưa có baseline thật để chốt số.
+name: CI
+
+# Lọc CI (2026-09-14, `panda-os/.ai/PLAN-rao-chan-cung-cho-agent.md` §6 CI-0).
+# Đo thật 296 commit gần nhất: 137 commit chỉ đụng docs/`.ai` (chạy CI 0 giá
+# trị), và 126/145 commit code chỉ đụng ĐÚNG 1 app nhưng vẫn nổ cả 6 job
+# verify. Hai tầng chặn:
+#   1. `paths-ignore` cấp workflow — commit docs-only không chạy gì cả.
+#   2. bước lọc `dorny/paths-filter` (trong job `rao-cung`) + `if:` cấp job — commit code chỉ
+#      chạy job của app bị đụng.
+# Repo PRIVATE, không bật được branch protection (GitHub API trả 403
+# "Upgrade to GitHub Pro") ⇒ KHÔNG có required status check nào để treo
+# "pending" khi workflow bị skip theo `paths-ignore`. Kiểm lại điều này nếu
+# repo chuyển public hoặc lên Pro.
+on:
+  pull_request:
+    paths-ignore: &docs_only
+      - '**/*.md'
+      - '.ai/**'
+      - 'docs/**'
+      - 'design/**'
+      - '.claude/**'
+      - 'LICENSE'
+      - '.gitignore'
+  push:
+    branches: [main]
+    paths-ignore: *docs_only
+
+# Push tiếp lên cùng nhánh/PR thì huỷ lượt cũ — không xếp hàng vô ích.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Token mặc định của repo là "read" (contents + packages, mọi scope khác `none`). Trên sự
+# kiện `pull_request`, `dorny/paths-filter` (bước lọc trong job `rao-cung`) liệt kê file đổi qua GitHub API
+# chứ không diff bằng git, nên cần thêm `pull-requests: read` — thiếu quyền này API trả
+# "Resource not accessible by integration" và job `rao-cung` đỏ ngay.
+# LƯU Ý: khai khối này THAY THẾ cả bộ scope — thứ gì không liệt kê ở đây là `none`, kể cả
+# `packages` (hiện không job nào cần: các Dockerfile đều FROM node:20-slim hoặc node:22-slim trên Docker Hub).
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  # Rào cứng (constraint kit L1/L2/L2b/L3) — hạng mục 3, 2026-09-15.
+  # CỐ Ý KHÔNG chạy `scripts/verify.sh`: verify còn gọi typecheck api, mà job `api` bên dưới
+  # đã lint/typecheck/test/build đầy đủ kèm Postgres. Job này chỉ chạy phần 6 job kia KHÔNG
+  # có: 4 rào mới. KHÔNG lọc theo app như 6 job kia — rào mà lọc theo app thì đúng lúc cần
+  # nhất lại không chạy. Lưu ý cho đúng sự thật: `paths-ignore` CẤP WORKFLOW ở đầu file VẪN
+  # áp dụng cho job này, nên thay đổi chỉ-docs không chạy CI, kể cả rào (đó là ý đồ của CI-0;
+  # rào chỉ gác code).
+  #
+  # L1/L2/L2b không cần DB. `tests/invariants/db-least-privilege.test.mjs` (một phần của L3) thì
+  # có — nó đọc quyền THẬT của `hnca_api_user` trên Postgres, không phải quét mã nguồn bằng
+  # regex như 2 test L3 kia. Thiếu DB thì test đó THROW (cố ý, xem comment trong chính file đó),
+  # không skip êm, nên job phải tự dựng schema + role + quyền TRƯỚC bước L3.
+  #
+  # GỘP job `changes` VÀO ĐÂY (2026-09-22): `changes` chỉ chạy ~10 giây nhưng GitHub tính tiền
+  # làm tròn LÊN 1 phút cho mỗi job ⇒ ~1 phút phí mỗi run. Bước lọc app chạy ĐẦU TIÊN (trước
+  # pnpm/Postgres) và xuất `outputs` cho 6 job app. Đánh đổi đã chấp nhận: 6 job app giờ chờ
+  # rào cứng xong (~2–3 phút wall-clock) mới bắt đầu — không tốn thêm phút tính tiền.
+  # Job app dùng `!cancelled()` nên rào cứng ĐỎ thì app VẪN chạy (giữ hành vi song song cũ:
+  # một lần đỏ báo đủ mọi thứ hỏng). Mọi thứ dùng chung (packages/, lockfile, config gốc, chính
+  # file workflow này) bật TẤT CẢ app — thà chạy thừa còn hơn bỏ lọt app vỡ vì package chung.
+  rao-cung:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      api: ${{ steps.filter.outputs.api }}
+      bot: ${{ steps.filter.outputs.bot }}
+      ingestion: ${{ steps.filter.outputs.ingestion }}
+      stt: ${{ steps.filter.outputs.stt }}
+      web: ${{ steps.filter.outputs.web }}
+      worker: ${{ steps.filter.outputs.worker }}
+      zalo-bot: ${{ steps.filter.outputs.zalo-bot }}
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: hnca_test
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      # Cụm RIÊNG cho quyền cột (`db/prodlike/setup.sh`): role Postgres là đối tượng cấp cụm, mà các test
+      # `db-*` ở cụm trên tự CREATE/DROP `hnca_zalobot_user` — cụm này không bao giờ bị chúng chạm tới.
+      postgres-prodlike:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: hnca_prodlike
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/hnca_test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0     # L2 và doc-drift so với base ⇒ cần lịch sử, không shallow
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            common: &common
+              - '.github/workflows/ci.yml'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'eslint.config.mjs'
+              - 'packages/**'
+              - 'scripts/**'
+              # `db/**` nằm ở common, KHÔNG chỉ riêng api/worker: reviewer độc
+              # lập (job 8923b5ff125b) bắt đúng chỗ này — `apps/ingestion` và
+              # `apps/zalo-bot` cũng nối DB (src/db.ts, *.integration.spec.ts),
+              # nên đổi migration mà chỉ chạy api+worker là bỏ lọt.
+              - 'db/**'
+            api:
+              - *common
+              - 'apps/api/**'
+            bot:
+              - *common
+              - 'apps/bot/**'
+              - 'packages/assistant/**'
+            ingestion:
+              - *common
+              - 'apps/ingestion/**'
+            stt:
+              - *common
+              - 'apps/stt/**'
+            web:
+              - *common
+              - 'apps/web/**'
+            worker:
+              - *common
+              - 'apps/worker/**'
+            zalo-bot:
+              - *common
+              - 'apps/zalo-bot/**'
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }  # không `cache: pnpm` — xem job api
+      # CHỈ cần `pg` (dependency gốc workspace, xem package.json) để chạy `db/run-migrations.mjs`
+      # — KHÔNG cần build `@hnca/shared`/`@hnca/assistant` như job `api`, vì job này không chạy
+      # bất kỳ mã ứng dụng nào, chỉ dựng schema thô để đọc quyền catalog.
+      - run: pnpm install --frozen-lockfile
+      # Quyền của `hnca_api_user` sống ở MỘT file (`db/grants/hnca_api_user.ci-baseline.sql`),
+      # dùng chung với job `api` — không khai GRANT trực tiếp ở đây để hai job không lệch nhau.
+      - name: "Rào least-privilege: provision hnca_api_user + dựng schema + cấp quyền từ file baseline dùng chung"
+        run: |
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test <<'SQL'
+          CREATE ROLE hnca_api_user LOGIN PASSWORD 'ci-only-not-a-secret';
+          CREATE ROLE hnca_worker_user LOGIN PASSWORD 'ci-only-not-a-secret';
+          SQL
+          node db/run-migrations.mjs
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test <<'SQL'
+          GRANT USAGE ON SCHEMA he_thong, lop_hoc, dang_ky, ho_tro TO hnca_worker_user;
+          GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA he_thong, lop_hoc, dang_ky, ho_tro TO hnca_worker_user;
+          GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA he_thong, lop_hoc, dang_ky, ho_tro TO hnca_worker_user;
+          SQL
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/grants/hnca_api_user.ci-baseline.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/010_audit_logs_immutability.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/014_zalo_inbox_least_privilege.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/024_zalo_t3b.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/022_zalo_group_cohorts_outbound.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/025_assistant_turns.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/026_zalo_staff_groups.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/027_assistant_agy_daily.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/028_assistant_group_asker_streams.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/031_knowledge_documents.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/035_assistant_turns_giang_vien.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/057_chung_nhan.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/063_hoc_bu.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/064_zoom_recording_copy.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/065_zoom_transcript_jobs.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/066_zoom_link_rieng_zalobot.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/068_zoom_diem_danh.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/069_zoom_staff_registrants.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/072_thu_vien.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/073_thu_vien_video.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/075_knowledge_documents_nguon_repo.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/076_thu_vien_viet_bai.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/078_bai_viet_goi_y_hoi_be_thong.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/080_zoom_recording_rieng.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/081_zoom_video_cat.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/083_zoom_quet_file_rieng.sql
+      # BASE_REF phải là MỐC TRƯỚC thay đổi. Trên push vào main, `origin/main` CHÍNH LÀ HEAD
+      # ⇒ diff rỗng ⇒ rào xanh giả. PR lấy base sha, push lấy commit trước đó; script tự tụt
+      # HEAD~1 nếu giá trị này rỗng/toàn số 0 (nhánh mới).
+      - name: "L2 — pattern cấm (rút từ 325 FAIL của chính hnca)"
+        run: bash scripts/check-patterns.sh "$BASE_REF"
+        env:
+          BASE_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+      - name: "L2b — doc/spec lệch code (cụm FAIL số 1: 169 lượt)"
+        run: bash scripts/doc-drift.sh "$BASE_REF"
+        env:
+          BASE_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          WARN_ONLY: '1'     # tuần đầu chỉ nhắc; đổi '0' để chặn (ghi ngày vào .ai/RAO-CUNG.md)
+      - name: "L1 — ranh giới 6 app / packages"
+        run: bash scripts/check-boundaries.sh
+      # Cổng số gõ tay (panda-os ADR-004): chặn THÊM px/hex/z-index… gõ tay ở apps/web; chỗ cũ ghi ở
+      # .ui-tokens-baseline.json, chỉ giảm không tăng. Script chép nguyên văn từ panda-os/design-system/lint.
+      - name: "L1 — token UI (không thêm số gõ tay)"
+        run: pnpm check:ui-tokens
+      # Cổng emoji/ký tự-icon (panda-os ADR-005, governance bất biến 4): chặn THÊM ✓ → • … trong file UI của apps/web;
+      # chỗ cũ ghi ở .ui-glyphs-baseline.json, chỉ giảm không tăng. Script chép nguyên văn từ panda-os/design-system/lint.
+      - name: "L1 — glyph UI (không thêm emoji/ký tự-icon)"
+        run: pnpm check:ui-glyphs
+      - name: "Lint gốc (eslint . — tests/invariants, scripts, config gốc)"
+        run: pnpm lint
+      # db-oauth-040 nạp auth.config của api, file này import @hnca/shared (main trỏ vào dist/).
+      - run: pnpm --filter @hnca/shared build
+      # Đứng ngay TRƯỚC bước L3 vì `run-l3-invariants.sh` nhặt mọi `tests/invariants/*.test.mjs`, kể cả
+      # test đọc `PRODLIKE_DATABASE_URL` — biến chỉ được xuất sau khi cụm giống prod dựng xong.
+      - name: "Cụm Postgres giống prod: dựng role + migration + grants, in bảng quyền, xuất PRODLIKE_DATABASE_URL"
+        run: |
+          PRODLIKE_DATABASE_URL=postgresql://postgres:postgres@localhost:5433/hnca_prodlike
+          bash db/prodlike/setup.sh "$PRODLIKE_DATABASE_URL"
+          node db/prodlike/measure-grants.mjs "$PRODLIKE_DATABASE_URL"
+          echo "PRODLIKE_DATABASE_URL=$PRODLIKE_DATABASE_URL" >> "$GITHUB_ENV"
+      - name: "L3 — test bất biến: không route nào vô chủ + quyền tối thiểu hnca_api_user"
+        run: bash scripts/run-l3-invariants.sh
+        env:
+          TEST_HNCA_API_USER_URL: postgresql://hnca_api_user:ci-only-not-a-secret@localhost:5432/hnca_test
+          TEST_HNCA_WORKER_USER_URL: postgresql://hnca_worker_user:ci-only-not-a-secret@localhost:5432/hnca_test
+
+  api:
+    needs: rao-cung
+    if: ${{ !cancelled() && needs.rao-cung.outputs.api == 'true' }}
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: hnca_test
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      # CHAOS-QDRANT-01 (§9) — Qdrant CI-only, KHÔNG PHẢI Qdrant production.
+      # Không có --health-cmd chuẩn (image không kèm sẵn
+      # binary curl/wget để Docker tự probe) — tự chờ readiness bằng curl ở
+      # step riêng bên dưới, cùng kiểu step "CHAOS-DB-01 setup" đã dùng cho
+      # hnca-api.
+      qdrant:
+        image: qdrant/qdrant:latest
+        ports:
+          - 6333:6333
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/hnca_test
+      # PLAN-audit-trail-phase3c-bis.md §2.4/§3 — role CI throwaway để test SEC-AUDIT-04*
+      # (audit_logs immutability) bằng kết nối thật, không mock. Password hardcode KHÔNG phải
+      # secret thật (Postgres service container CI bị huỷ cuối job, không tồn tại ngoài job này).
+      TEST_HNCA_API_USER_URL: postgresql://hnca_api_user:ci-only-not-a-secret@localhost:5432/hnca_test
+      TEST_HNCA_WORKER_USER_URL: postgresql://hnca_worker_user:ci-only-not-a-secret@localhost:5432/hnca_test
+      # Qdrant service container của job này — `rag-knowledge-documents.qdrant.integration.spec.ts`
+      # tự tạo rồi xoá collection, chạy trước bước CHAOS-QDRANT-01 tạo collection rỗng.
+      TEST_QDRANT_URL: http://localhost:6333
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          # KHÔNG `cache: pnpm`: runner self-hosted giữ sẵn pnpm store trên đĩa. Cache GitHub
+          # tốn ~5 phút/job (tải về ~1 phút + đẩy lên ~4 phút ở bước Post) — đo 2026-10-04.
+      - run: pnpm install --frozen-lockfile
+      # `@hnca/shared` publish qua `dist/` (bị .gitignore) -> runner KHÔNG có sẵn build artifact,
+      # y hệt sự cố đã xảy ra thật với `@hnca/core` (xem dòng ~311 dưới). Phải build NGAY ở đây,
+      # TRƯỚC CẢ typecheck/test — `apps/api/src/common/utils/redact.util.spec.ts` import
+      # `@hnca/shared` và nằm trong scope typecheck/test của job này (`.ai/PLAN-audit-trail-
+      # phase3c.md` §0.11/§5 #A); chỉ build trước bước `build` cuối là KHÔNG đủ.
+      - run: pnpm --filter @hnca/shared build
+      # `@hnca/assistant` — cùng lý do với `@hnca/shared` ngay trên: publish qua `dist/` bị
+      # .gitignore, và `apps/api/src/modules/assistant/**` import runtime thật từ đây
+      # (`buildSystemPrompt`/`WEB_ERROR_COPY`). Thiếu bước này thì `pnpm --filter @hnca/api
+      # typecheck` lỗi TS2307 trên runner sạch dù máy dev vẫn xanh (đã có sẵn `dist/` cục bộ).
+      - run: pnpm --filter @hnca/assistant build
+      # `@hnca/zoom-client` — `apps/api/src/modules/zoom-host/**` import runtime thật `ZoomClient`; cùng lý do `dist/` bị .gitignore.
+      - run: pnpm --filter @hnca/zoom-client build
+      # PLAN-audit-trail-phase3c-bis.md §2.4 — tạo role TRƯỚC migration (CREATE ROLE không phụ
+      # thuộc schema/bảng nào, chạy được trên DB rỗng). KHÔNG thêm step `run-migrations.mjs`
+      # mới ở đây — step đó đã có sẵn ngay dưới, chỉ chèn role provisioning phía trước nó.
+      - name: "Lô 3c-bis: provision role hnca_api_user + hnca_worker_user (CI-only, password tạm, TRƯỚC migration)"
+        run: |
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test <<'SQL'
+          CREATE ROLE hnca_api_user LOGIN PASSWORD 'ci-only-not-a-secret';
+          CREATE ROLE hnca_worker_user LOGIN PASSWORD 'ci-only-not-a-secret';
+          SQL
+      - name: Dựng schema sạch lên hnca_test (§5 Integration Test Standard)
+        run: node db/run-migrations.mjs
+      # `hnca_worker_user` theo thiết kế chỉ SELECT theo bảng/cột + vài quyền ghi cụ thể (nguồn sự thật:
+      # `db/grants/hnca_worker_user.sql`) — grant đúng như vậy ở đây sẽ làm REVOKE của migration
+      # 010/014 vô nghĩa (worker chưa từng có gì để revoke). Nên GRANT RỘNG tạm cho worker, để
+      # 010/014 re-apply ngay sau có việc thật để REVOKE.
+      - name: "Lô 3c-bis: grant quyền RỘNG cho hnca_worker_user (sau migration — cần schema/bảng đã tồn tại)"
+        run: |
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test <<'SQL'
+          GRANT USAGE ON SCHEMA he_thong, lop_hoc, dang_ky, ho_tro TO hnca_api_user, hnca_worker_user;
+          GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA he_thong, lop_hoc, dang_ky, ho_tro TO hnca_worker_user;
+          GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA he_thong, lop_hoc, dang_ky, ho_tro TO hnca_api_user, hnca_worker_user;
+          SQL
+      # Quyền của `hnca_api_user` sống ở MỘT file (`db/grants/hnca_api_user.ci-baseline.sql`),
+      # dùng chung với job `rao-cung` — không khai GRANT trực tiếp ở đây để hai job không lệch
+      # nhau. File đó tự over-grant tạm 4 bảng (`audit_logs`, `zalo_inbox_events`,
+      # `zalo_privacy_notices`, `zalo_link_phone_attempts`) mà migration 010/014/024 revoke; 3 bước
+      # ngay dưới chạy lại các migration siết quyền đó.
+      - name: "Rào least-privilege: cấp quyền hnca_api_user từ file baseline dùng chung"
+        run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/grants/hnca_api_user.ci-baseline.sql
+      - name: "Lô 3c-bis: re-apply migration 010 (audit_logs REVOKE/trigger)"
+        run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/010_audit_logs_immutability.sql
+      - name: "N9: re-apply migration 014 (zalo inbox least-privilege)"
+        run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/014_zalo_inbox_least_privilege.sql
+      - name: "Zalo T3b: re-apply migration 024 (attempts INSERT-only, worker REVOKE)"
+        run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/024_zalo_t3b.sql
+      - name: "Nhóm Zalo lớp: re-apply migration 022 (API chỉ SELECT zalo_group_cohorts)"
+        run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/022_zalo_group_cohorts_outbound.sql
+      - name: "Bé Thông nhớ hội thoại: re-apply migration 025 (assistant_turns không UPDATE, worker chỉ EXECUTE hàm quét)"
+        run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/025_assistant_turns.sql
+      - name: "Nhóm Zalo nội bộ: re-apply migration 026 (API chỉ đọc view, không đọc inbox gốc)"
+        run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/026_zalo_staff_groups.sql
+      - name: "Bé Thông agy: re-apply migration 027 (API atomic counter, no DELETE)"
+        run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/027_assistant_agy_daily.sql
+      - name: "Bé Thông nhóm: re-apply migration 028 (luồng theo người hỏi, worker chỉ EXECUTE hàm quét)"
+        run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/028_assistant_group_asker_streams.sql
+      - name: "Tài liệu khoá/lớp: re-apply migration 031 (API không DELETE, worker không có quyền)"
+        run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/031_knowledge_documents.sql
+      - name: "Bé Thông giảng viên: re-apply migration 035 (025/026/028 chạy lại dựng CHECK và hàm quét bản cũ, thiếu giang_vien/web_staff)"
+        run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/035_assistant_turns_giang_vien.sql
+      - name: "Chứng nhận: re-apply migration 057 (API không DELETE/TRUNCATE, worker chỉ SELECT sau GRANT rộng)"
+        run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/057_chung_nhan.sql
+      - name: "Học bù: re-apply migration 063 (API không DELETE/TRUNCATE, worker và zalo-bot chỉ SELECT sau GRANT rộng)"
+        run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/063_hoc_bu.sql
+      - name: "Zoom chép bản ghi: re-apply migration 064 (worker UPDATE zoom_recording_files, không DELETE/TRUNCATE)"
+        run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/064_zoom_recording_copy.sql
+      - name: "Chuyển chữ tiếng lớp: re-apply migration 065 (API không DELETE/TRUNCATE, worker bị thu hết quyền sau GRANT rộng)"
+        run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/065_zoom_transcript_jobs.sql
+      - name: "Zoom link riêng: re-apply migration 066 (zalo-bot chỉ SELECT theo cột zoom_registrants và cohort_sessions)"
+        run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/066_zoom_link_rieng_zalobot.sql
+      - name: "Zoom điểm danh: re-apply migration 068 (worker ghi attendance_records / lesson_progress theo cột, không DELETE/TRUNCATE ngoài khoảng có mặt)"
+        run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/068_zoom_diem_danh.sql
+      - name: "Registrant Zoom của nhân sự: re-apply migration 069 (API không DELETE/TRUNCATE, worker bị thu hết quyền sau GRANT rộng)"
+        run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/069_zoom_staff_registrants.sql
+      - name: "Tài liệu: re-apply migration 072 (API không DELETE ngoài thích/theo dõi, không setval, worker bị thu hết quyền sau GRANT rộng)"
+        run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/072_thu_vien.sql
+      - name: "Tài liệu video: re-apply migration 073 (worker chỉ SELECT + UPDATE xu_ly/loi_ma trên bai_viet_video, API không DELETE, zalobot/ingestion không có quyền)"
+        run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/073_thu_vien_video.sql
+      - name: "Kho kiến thức nguồn repo: re-apply migration 075 sau 031/072 (hai hàm của máy nạp chỉ role ingestion được EXECUTE)"
+        run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/075_knowledge_documents_nguon_repo.sql
+      - name: "Viết bài + đồng bộ kho: re-apply migration 076 NGAY SAU 075 (075 thu hẹp CHECK nguồn về hai giá trị; 076 mở lại ba giá trị và cấp EXECUTE hàm đồng bộ cho ingestion)"
+        run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/076_thu_vien_viet_bai.sql
+      - name: "Câu gợi ý Hỏi Bé Thông: re-apply migration 078 NGAY SAU 076 (thay chữ ký hàm đồng bộ bằng năm tham số)"
+        run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/078_bai_viet_goi_y_hoi_be_thong.sql
+      - name: "File riêng của bản ghi Zoom: re-apply migration 080 (API chỉ SELECT, worker SELECT/INSERT + UPDATE theo cột, bot Zalo và ingestion không có quyền)"
+        run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/080_zoom_recording_rieng.sql
+      - name: "Cắt đầu/cuối video buổi học: re-apply migration 081 (worker không có cột người duyệt, API chỉ UPDATE cột duyệt, bot Zalo chỉ SELECT bảng cắt + ghi bảng tin)"
+        run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/081_zoom_video_cat.sql
+      - name: "Quét lại danh sách file Zoom: re-apply migration 083 (worker SELECT/INSERT + UPDATE theo cột trên bảng nhịp quét; API, bot Zalo, ingestion không có quyền)"
+        run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/083_zoom_quet_file_rieng.sql
+      # L3 chỉ đọc quyền của DB nó đang kết nối — chạy lại đúng file này ở job `api` để canh
+      # ĐÚNG DB mà `jest audit-logs-immutability` sắp dùng, không chỉ DB riêng của job `rao-cung`.
+      - name: "L3 — quyền tối thiểu hnca_api_user (canh đúng DB của job này, không chỉ rao-cung)"
+        run: node --test tests/invariants/db-least-privilege.test.mjs
+      - run: pnpm --filter @hnca/api prisma:generate
+      - run: pnpm --filter @hnca/api lint
+      - run: pnpm --filter @hnca/api typecheck
+      - name: Test (đo coverage, không gate — §12)
+        run: pnpm --filter @hnca/api test -- --coverage
+      - run: pnpm --filter @hnca/api build
+      # CHAOS-QDRANT-01 (§9) — hạ tầng THẬT (service container `qdrant`
+      # riêng, KHÔNG PHẢI Qdrant production). PHẢI chạy TRƯỚC khối
+      # CHAOS-DB-01 bên dưới (CHAOS-DB-01 cắt Postgres vĩnh viễn cho hết job
+      # — CHAOS-QDRANT-01 cần Postgres sống để qua được 2 bước
+      # permission-check trước khi chạm Qdrant, xem `RagQueryService`).
+      #
+      # Dùng `load-test/bootstrap.ts` (đã có từ `LOAD-RAG-01`, §8) thay vì
+      # `dist/main.js` thật — route RAG cần qua `embedQuery()` (Gemini)
+      # TRƯỚC KHI chạm Qdrant, mà CI không nên tốn tiền gọi Gemini thật mỗi
+      # lần chạy — `EMBEDDING_CLIENT` bị mock (`FakeEmbeddingClient`, không
+      # gọi Gemini), giữ nguyên Postgres + Qdrant thật (network thật tới
+      # service container CI) — đúng phần app tự kiểm soát mà chaos test
+      # này muốn xác nhận.
+      - name: "CHAOS-QDRANT-01 setup: xác nhận Qdrant service container sẵn sàng + tạo collection curriculum_chunks rỗng"
+        run: |
+          for i in $(seq 1 30); do
+            if curl -sf --max-time 3 http://localhost:6333/collections > /dev/null; then
+              echo "Qdrant service container sẵn sàng."
+              break
+            fi
+            sleep 1
+            if [ "$i" = "30" ]; then
+              echo "CHAOS-QDRANT-01 setup FAIL: Qdrant service container không sẵn sàng trong 30s."
+              exit 1
+            fi
+          done
+          # size=3072 khớp FakeEmbeddingClient (apps/api/load-test/fake-embedding.client.ts).
+          curl -sf -X PUT http://localhost:6333/collections/curriculum_chunks \
+            -H "content-type: application/json" \
+            -d '{"vectors":{"size":3072,"distance":"Cosine"}}'
+      - name: "CHAOS-QDRANT-01 setup: seed dữ liệu RAG tối thiểu (hnca_test)"
+        run: |
+          node db/rag-load-test-seed.mjs seed | tee /tmp/chaos-qdrant-seed.txt
+          echo "COHORT_ID=$(grep LOAD_TEST_COHORT_ID /tmp/chaos-qdrant-seed.txt | cut -d= -f2)" >> "$GITHUB_ENV"
+      - name: "CHAOS-QDRANT-01 setup: khởi động hnca-api (load-test bootstrap, EMBEDDING_CLIENT mock) + xác nhận route RAG trả 200 khi Qdrant khoẻ"
+        env:
+          PORT: "3099"
+          QDRANT_URL: "http://localhost:6333"
+          QDRANT_API_KEY: ""
+          BETTER_AUTH_SECRET: "ci-only-fake-secret-not-used-for-real-auth-min32chars"
+          BETTER_AUTH_URL: "http://localhost:3099"
+          GOOGLE_CLIENT_ID: "ci-only-fake-google-client-id"
+          GOOGLE_CLIENT_SECRET: "ci-only-fake-google-client-secret"
+          BOT_SERVICE_SECRET: "ci-only-fake-bot-service-secret-min16"
+          ZALO_BOT_SERVICE_SECRET: "ci-only-fake-zalo-service-secret-min32chars"
+          ZALO_UNLINK_TOKEN_SECRET: "ci-only-fake-zalo-unlink-token-secret-min32-chars"
+          HNCA_WEB_BASE_URL: "http://localhost:3099"
+          R2_ACCESS_KEY_ID: "ci-only-fake-access-key"
+          R2_SECRET_ACCESS_KEY: "ci-only-fake-secret-key"
+          R2_ENDPOINT: "https://r2.ci-only-fake.invalid"
+          R2_BUCKET_NAME: "ci-only-fake-bucket"
+          GEMINI_API_KEY: "ci-only-fake-gemini-key-unused-embedding-mocked"
+        run: |
+          pnpm --filter @hnca/api load-test:bootstrap &
+          echo $! > /tmp/hnca-api-chaos-qdrant.pid
+          for i in $(seq 1 30); do
+            if curl -sf --max-time 3 http://localhost:3099/health/live > /dev/null; then
+              echo "hnca-api (load-test bootstrap) lên port 3099 OK."
+              break
+            fi
+            sleep 1
+            if [ "$i" = "30" ]; then
+              echo "CHAOS-QDRANT-01 setup FAIL: hnca-api (load-test bootstrap) không lên trong 30s."
+              exit 1
+            fi
+          done
+          status=$(curl -s -o /tmp/chaos-qdrant-before.json -w "%{http_code}" --max-time 10 \
+            -X POST http://localhost:3099/v1/bot/rag/query \
+            -H "content-type: application/json" \
+            -H "x-service-key: ci-only-fake-bot-service-secret-min16" \
+            -H "x-bot-actor-telegram-user-id: 999000000001" \
+            -H "x-bot-actor-telegram-chat-id: 999000000001" \
+            -H "x-bot-actor-telegram-update-id: 1" \
+            -H "idempotency-key: $(cat /proc/sys/kernel/random/uuid)" \
+            -H "x-correlation-id: $(cat /proc/sys/kernel/random/uuid)" \
+            -d "{\"cohort_id\": ${COHORT_ID}, \"query_text\": \"Buổi 1 học gì?\"}")
+          echo "HTTP status (Qdrant khoẻ): $status"
+          cat /tmp/chaos-qdrant-before.json
+          if [ "$status" != "200" ]; then
+            echo "CHAOS-QDRANT-01 setup FAIL: kỳ vọng 200 khi Qdrant khoẻ, nhận $status — không thể tiếp tục kịch bản chaos (baseline sai)."
+            exit 1
+          fi
+      - name: "CHAOS-QDRANT-01: cắt Qdrant (dừng service container thật)"
+        run: docker stop $(docker ps -q --filter "publish=6333")
+      - name: "CHAOS-QDRANT-01 assert: route RAG phải trả 500 INTERNAL_SERVER_ERROR có cấu trúc (không phải crash/leak) sau khi cắt Qdrant"
+        run: |
+          status=$(curl -s -o /tmp/chaos-qdrant-after.json -w "%{http_code}" --max-time 10 \
+            -X POST http://localhost:3099/v1/bot/rag/query \
+            -H "content-type: application/json" \
+            -H "x-service-key: ci-only-fake-bot-service-secret-min16" \
+            -H "x-bot-actor-telegram-user-id: 999000000001" \
+            -H "x-bot-actor-telegram-chat-id: 999000000001" \
+            -H "x-bot-actor-telegram-update-id: 1" \
+            -H "idempotency-key: $(cat /proc/sys/kernel/random/uuid)" \
+            -H "x-correlation-id: $(cat /proc/sys/kernel/random/uuid)" \
+            -d "{\"cohort_id\": ${COHORT_ID}, \"query_text\": \"Buổi 1 học gì?\"}" || echo "000")
+          echo "HTTP status (Qdrant đã cắt): $status"
+          body=$(cat /tmp/chaos-qdrant-after.json)
+          echo "Body: $body"
+          if [ "$status" != "500" ]; then
+            echo "CHAOS-QDRANT-01 FAIL: kỳ vọng 500 từ route RAG, nhận $status."
+            exit 1
+          fi
+          if ! echo "$body" | grep -q '"code":"INTERNAL_SERVER_ERROR"'; then
+            echo "CHAOS-QDRANT-01 FAIL: body không có code INTERNAL_SERVER_ERROR có cấu trúc — có thể đang leak lỗi thô hoặc trả sai shape."
+            exit 1
+          fi
+          echo "CHAOS-QDRANT-01: PASS — route RAG trả 500 INTERNAL_SERVER_ERROR có cấu trúc, không crash/leak, đúng kỳ vọng §9."
+      - name: "CHAOS-QDRANT-01 cleanup: dừng hnca-api (load-test bootstrap) + dọn seed data"
+        if: always()
+        run: |
+          kill "$(cat /tmp/hnca-api-chaos-qdrant.pid)" 2>/dev/null || true
+          node db/rag-load-test-seed.mjs cleanup || true
+      # CHAOS-DB-01 (§9/§13 TEST-CHAOS-01) — hạ tầng THẬT, không mock. LUÔN
+      # đặt SAU MỌI step khác của job này: sau khi cắt Postgres, service
+      # container không sống lại — không step nào phía sau được cần DB nữa.
+      #
+      # SỬA (review độc lập vòng 4): bản trước CHỈ chạy script `pg` thuần
+      # (lớp INFRA-RAW, xem comment trong `db/chaos-db-01-verify.mjs`) —
+      # KHÔNG gọi `GET /health/ready` thật, nên KHÔNG chứng minh được đúng
+      # kịch bản đã khai báo ở §9 ("cắt Postgres giữa lúc hnca-api đang phục
+      # vụ → GET /health/ready → 503"). Giờ thêm lớp INFRA-HTTP: khởi động
+      # `hnca-api` thật (background) rồi curl `/health/ready` trước/sau khi
+      # cắt Postgres. Biến môi trường dưới đây (`BETTER_AUTH_SECRET`...)
+      # đều là giá trị GIẢ, chỉ để qua `validateEnv()` (`env.schema.ts`) lúc
+      # boot — kịch bản chỉ chạm route `/health/ready` (chỉ gọi Prisma), nên
+      # R2/Gemini/Qdrant/Google không cần credential thật, chỉ cần đúng FORMAT.
+      - name: "CHAOS-DB-01 setup: khởi động hnca-api thật (background) + xác nhận /health/ready OK trước khi cắt Postgres"
+        env:
+          PORT: "3001"
+          BETTER_AUTH_SECRET: "ci-only-fake-secret-not-used-for-real-auth-min32chars"
+          BETTER_AUTH_URL: "http://localhost:3001"
+          GOOGLE_CLIENT_ID: "ci-only-fake-google-client-id"
+          GOOGLE_CLIENT_SECRET: "ci-only-fake-google-client-secret"
+          BOT_SERVICE_SECRET: "ci-only-fake-bot-service-secret-min16"
+          ZALO_BOT_SERVICE_SECRET: "ci-only-fake-zalo-service-secret-min32chars"
+          ZALO_UNLINK_TOKEN_SECRET: "ci-only-fake-zalo-unlink-token-secret-min32-chars"
+          HNCA_WEB_BASE_URL: "http://localhost:3001"
+          R2_ACCESS_KEY_ID: "ci-only-fake-access-key"
+          R2_SECRET_ACCESS_KEY: "ci-only-fake-secret-key"
+          R2_ENDPOINT: "https://r2.ci-only-fake.invalid"
+          R2_BUCKET_NAME: "ci-only-fake-bucket"
+          GEMINI_API_KEY: "ci-only-fake-gemini-key"
+          QDRANT_URL: "http://localhost:6333"
+        run: |
+          node apps/api/dist/main.js &
+          echo $! > /tmp/hnca-api-chaos.pid
+          for i in $(seq 1 30); do
+            if curl -sf --max-time 3 http://localhost:3001/health/ready > /dev/null; then
+              echo "hnca-api /health/ready OK trước khi cắt Postgres."
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "CHAOS-DB-01 setup FAIL: hnca-api không lên /health/ready OK trong 30s."
+          exit 1
+      - name: "CHAOS-DB-01 setup (lớp INFRA-RAW bổ sung): xác nhận Postgres còn sống trước khi cắt"
+        run: node db/chaos-db-01-verify.mjs expect-ok
+      - name: "CHAOS-DB-01: cắt kết nối Postgres (dừng service container thật)"
+        run: docker stop $(docker ps -q --filter "publish=5432")
+      - name: "CHAOS-DB-01 assert (lớp INFRA-HTTP — đúng kịch bản §9): GET /health/ready phải trả 503 sau khi cắt Postgres"
+        run: |
+          # --max-time 10: review độc lập vòng 5 chỉ ra curl không có timeout
+          # có thể treo cả job nếu Prisma query engine chờ TCP timeout lâu
+          # hơn dự kiến sau khi Postgres đã bị docker stop — chặn trần thời
+          # gian chờ, không để 1 lần chaos test treo vô thời hạn.
+          status=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 http://localhost:3001/health/ready || echo "000")
+          echo "HTTP status: $status"
+          if [ "$status" != "503" ]; then
+            echo "CHAOS-DB-01 FAIL: kỳ vọng 503 từ /health/ready, nhận $status — fail-closed KHÔNG hoạt động đúng."
+            exit 1
+          fi
+          echo "CHAOS-DB-01 (INFRA-HTTP): PASS — /health/ready trả 503 đúng kỳ vọng sau khi cắt Postgres."
+      - name: "CHAOS-DB-01 assert (lớp INFRA-RAW bổ sung): query pg thuần phải fail rõ ràng"
+        run: node db/chaos-db-01-verify.mjs expect-fail
+      - name: "CHAOS-DB-01 cleanup: dừng hnca-api background"
+        if: always()
+        run: kill "$(cat /tmp/hnca-api-chaos.pid)" 2>/dev/null || true
+
+  bot:
+    needs: rao-cung
+    if: ${{ !cancelled() && needs.rao-cung.outputs.bot == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile
+      # `apps/bot` import THẬT `SYSTEM_PROMPT`/error copy từ `@hnca/assistant`
+      # (packages/assistant). Package publish qua `dist/` (bị .gitignore) ->
+      # runner KHÔNG có sẵn build artifact, nên phải build TRƯỚC lint/typecheck/test.
+      - run: pnpm --filter @hnca/assistant build
+      # KHÔNG cần bước build `@hnca/shared`: `apps/bot` khai nó trong
+      # package.json nhưng KHÔNG import runtime nào từ đó (chỉ `@hnca/assistant`).
+      # ✅ 2026-09-07 — `apps/bot` NAY CÓ CỔNG LINT. `ignores: ["apps/bot/**"]`
+      # trong `eslint.config.mjs` gốc đã gỡ, vi phạm đã dọn sạch.
+      # KHÔNG cần eslint flat config riêng lẫn devDependency mới (nỗi lo
+      # "phải pnpm install cập nhật lockfile" ghi ở đây trước kia hoá ra
+      # không áp dụng): config GỐC đã phủ `apps/bot/**`, và `eslint` lấy từ
+      # devDependencies gốc của workspace — đo thật, `pnpm --filter @hnca/bot
+      # lint` chạy được mà lockfile không đổi một dòng.
+      - run: pnpm --filter @hnca/bot lint
+      - run: pnpm --filter @hnca/bot typecheck
+      - run: pnpm --filter @hnca/bot test
+      - run: pnpm --filter @hnca/bot build
+      # Cùng lý do với job `worker`/`web`: CI chỉ BUILD Dockerfile, không chạy thử (bot cần
+      # TELEGRAM_BOT_TOKEN + polling thật, dựng lại bộ đó ở đây đắt hơn giá trị nó mua). Bước
+      # này bắt đúng lỗi hay gặp: thiếu `COPY packages/...` sau khi thêm dependency (ví dụ
+      # `@hnca/assistant`).
+      - name: Build image thật (Dockerfile chỉ được kiểm ở đây)
+        run: docker build -f apps/bot/Dockerfile -t hnca-bot:ci .
+
+  ingestion:
+    needs: rao-cung
+    if: ${{ !cancelled() && needs.rao-cung.outputs.ingestion == 'true' }}
+    runs-on: ubuntu-latest
+    # Postgres thật cho `repo-sync.integration.spec.ts` (đồng bộ bài nguồn repo bằng role hnca_ingestion_user):
+    # spec tự tạo role, áp lại 031 + 075 rồi kết nối bằng role đó. Thiếu DATABASE_URL thì spec THROW, không skip.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: hnca_test
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/hnca_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile
+      - name: Dựng schema sạch lên hnca_test (spec đồng bộ bài nguồn repo chạy trên DB thật)
+        run: node db/run-migrations.mjs
+      # ✅ 2026-09-07 — cùng lúc với `apps/bot`: ignore đã gỡ, vi phạm đã dọn.
+      - run: pnpm --filter @hnca/ingestion lint
+      - run: pnpm --filter @hnca/ingestion typecheck
+      - run: pnpm --filter @hnca/ingestion test
+      - run: pnpm --filter @hnca/ingestion build
+
+  # apps/stt — dịch vụ Python chuyển chữ tiếng lớp. Không cần DB, mạng ngoài hay model: test dùng thành phần giả.
+  stt:
+    needs: rao-cung
+    if: ${{ !cancelled() && needs.rao-cung.outputs.stt == 'true' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/stt
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: pytest
+
+  # apps/worker Phase 0 (bootstrap skeleton) — thêm cùng lúc tạo app, đúng
+  # `docs/spec/10. SPEC-testing.md §11`. `test:integration` cần Postgres thật
+  # (WRK-CLAIM-01, dùng bảng he_thong.outbox_events từ migration 006 — xem
+  # apps/worker/src/runtime/poller.integration.spec.ts).
+  worker:
+    needs: rao-cung
+    if: ${{ !cancelled() && needs.rao-cung.outputs.worker == 'true' }}
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: hnca_test
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # env.ts không tự parse lúc import (main.ts mới gọi loadEnv() thật —
+      # xem config/env.ts), nên spec hiện tại không bắt buộc cần các biến này.
+      # Giữ đủ theo envSchema §13 dù vậy, để job không âm thầm vỡ nếu code
+      # sau này quay lại phụ thuộc process.env trực tiếp — giá trị GIẢ chỉ để
+      # qua Zod format check, không service nào bị gọi thật (đúng tiền lệ job
+      # `api` ở trên).
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/hnca_test
+      # Integration chạy dưới quyền thật của hai role (provision ở bước dưới, cùng password tạm).
+      TEST_HNCA_API_USER_URL: postgresql://hnca_api_user:ci-only-not-a-secret@localhost:5432/hnca_test
+      TEST_HNCA_WORKER_USER_URL: postgresql://hnca_worker_user:ci-only-not-a-secret@localhost:5432/hnca_test
+      REDIS_URL: "redis://localhost:6379"
+      TELEGRAM_BOT_TOKEN: "ci-only-fake-telegram-bot-token"
+      TELEGRAM_STAFF_CHAT_ID: "-1000000000000"
+      N8N_WEBHOOK_URL: "https://n8n.ci-only-fake.invalid/webhook/hnca"
+      N8N_SHARED_SECRET: "ci-only-fake-n8n-shared-secret-min32-characters-long"
+      R2_ACCOUNT_ID: "ci-only-fake-account-id"
+      R2_ACCESS_KEY_ID: "ci-only-fake-access-key"
+      R2_SECRET_ACCESS_KEY: "ci-only-fake-secret-key"
+      R2_BUCKET: "ci-only-fake-bucket"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: pnpm install --frozen-lockfile
+      # `@hnca/core` publish qua `dist/` (package.json exports + types trỏ
+      # `./dist/*`), mà `dist/` bị .gitignore -> runner KHÔNG có sẵn build
+      # artifact như máy local. Thiếu bước này thì `apps/worker` typecheck/test
+      # đỏ ngay với "Cannot find module '@hnca/core'" (CI đỏ thật trên `main`
+      # sau Phase 2, phát hiện 2026-08-27). Dockerfile của worker đã có bước
+      # tương đương từ Phase 2 — đây là chỗ duy nhất còn sót.
+      - run: pnpm --filter @hnca/core build
+      # `@hnca/shared` — cùng lý do với `@hnca/core` ngay trên: publish qua
+      # `dist/` mà `dist/` bị .gitignore, nên runner KHÔNG có sẵn. Thêm
+      # 2026-08-31 khi worker bắt đầu phụ thuộc nó. Đo được bằng cách
+      # `mv packages/shared/dist /tmp/x` rồi typecheck -> TS2307, đúng lỗi
+      # review độc lập (codex/sol) dự đoán. "Local xanh" KHÔNG phải bằng chứng.
+      - run: pnpm --filter @hnca/shared build
+      # `@hnca/telegram-gateway` — cùng lý do publish qua `dist/` bị .gitignore.
+      - run: pnpm --filter @hnca/telegram-gateway build
+      # `@hnca/zoom-client` — cùng lý do publish qua `dist/` bị .gitignore; worker import runtime từ đây.
+      - run: pnpm --filter @hnca/zoom-client build
+      # I-6 (Task 1b, 2026-09-02): CỔNG LINT CHO `packages/**`.
+      # Trước bước này, ~1 863 dòng `packages/telegram-gateway` mới KHÔNG có
+      # cổng tự động nào — `eslint.config.mjs` gốc tồn tại nhưng chỉ chạy khi
+      # có người gõ tay. Gate chỉ tồn tại khi CI chạy nó.
+      # Dùng eslint gốc (khai trong devDependencies gốc — N-4; KHÔNG dựa vào
+      # `public-hoist-pattern` mặc định của pnpm, đặt `public-hoist-pattern=[]`
+      # là gate gãy im lặng).
+      # `--max-warnings=0`: `no-explicit-any` đang ở mức "warn", exit 0 không
+      # kèm cờ này sẽ nuốt cảnh báo.
+      - run: pnpm eslint packages --max-warnings=0
+      - run: pnpm --filter @hnca/core test
+      - run: pnpm --filter @hnca/telegram-gateway test
+      - run: pnpm --filter @hnca/zoom-client typecheck
+      - run: pnpm --filter @hnca/zoom-client test
+      # `assistant-history-purge.integration.spec.ts` chạy cron dưới `SET ROLE hnca_worker_user` (và một ca
+      # âm dưới `hnca_api_user`) để purge chạy bằng quyền THẬT của production. Dựng đúng chuỗi của job `api`:
+      # role TRƯỚC migration ⇒ GRANT RỘNG ⇒ file grants của worker ⇒ re-apply 025 (REVOKE bảng/sequence, chỉ
+      # còn EXECUTE hàm quét). Migration 026 REVOKE quyền nhóm nội bộ sau grant rộng. Thiếu một bước là `SET ROLE` lỗi hoặc worker mang quyền thừa.
+      - name: "Provision role hnca_api_user + hnca_worker_user (CI-only, password tạm, TRƯỚC migration)"
+        run: |
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test <<'SQL'
+          CREATE ROLE hnca_api_user LOGIN PASSWORD 'ci-only-not-a-secret';
+          CREATE ROLE hnca_worker_user LOGIN PASSWORD 'ci-only-not-a-secret';
+          SQL
+      - run: node db/run-migrations.mjs
+      - name: "Grant quyền RỘNG cho hai role (sau migration), rồi file grants của worker, rồi re-apply 025/026/028 và 035"
+        run: |
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test <<'SQL'
+          GRANT USAGE ON SCHEMA he_thong, lop_hoc, dang_ky, ho_tro TO hnca_api_user, hnca_worker_user;
+          GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA he_thong, lop_hoc, dang_ky, ho_tro TO hnca_worker_user;
+          GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA he_thong, lop_hoc, dang_ky, ho_tro TO hnca_api_user, hnca_worker_user;
+          SQL
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/grants/hnca_worker_user.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/025_assistant_turns.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/026_zalo_staff_groups.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/027_assistant_agy_daily.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/028_assistant_group_asker_streams.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/031_knowledge_documents.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/035_assistant_turns_giang_vien.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/057_chung_nhan.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/063_hoc_bu.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/064_zoom_recording_copy.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/065_zoom_transcript_jobs.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/066_zoom_link_rieng_zalobot.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/068_zoom_diem_danh.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/069_zoom_staff_registrants.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/072_thu_vien.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/073_thu_vien_video.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/075_knowledge_documents_nguon_repo.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/076_thu_vien_viet_bai.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/078_bai_viet_goi_y_hoi_be_thong.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/080_zoom_recording_rieng.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/081_zoom_video_cat.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d hnca_test -f db/migrations/083_zoom_quet_file_rieng.sql
+      # ✅ 2026-09-07 — `apps/worker` cũng ra khỏi `ignores`. Đây là app mà cả
+      # Phase 3 đang xây; để nó ngoài cổng lint lâu dài là nợ thật, đúng như
+      # comment trong `eslint.config.mjs` đã tự đặt HẠN cho mình.
+      - run: pnpm --filter @hnca/worker lint
+      - run: pnpm --filter @hnca/worker typecheck
+      - run: pnpm --filter @hnca/worker test
+      - run: pnpm --filter @hnca/worker test:integration
+      # Script nhập file riêng đã chép tay (`db/zoom-rieng-nhap-manifest.mjs`): chạy thử không ghi gì, ghi thật, chạy lại không nhân dòng.
+      - run: node --test db/zoom-rieng-nhap-manifest.test.mjs
+      - run: pnpm --filter @hnca/worker build
+      # Đối chiếu "bảng code GHI" với "quyền đã khai" (`db/grants/*.sql`).
+      # KHÔNG cần DB: cố ý so với FILE, vì DB của job này được `GRANT ALL
+      # PRIVILEGES` ở "Lô 3c-bis" phía trên — kiểm trên nó thì luôn xanh, đúng
+      # loại đèn xanh giả §V9 cấm. Đóng ca 2026-09-09: thêm tính năng ghi bảng
+      # mới, quên cấp quyền, prod hỏng câm hai ngày.
+      - run: node scripts/check-db-grants.mjs
+      # Cùng lý do với job `web`: Dockerfile là thứ CI chưa từng kiểm. Chỉ
+      # BUILD, không chạy thử — worker cần DB + ~10 biến env mới bootstrap
+      # được, dựng lại cả bộ đó ở đây đắt hơn giá trị nó mua. Bước này bắt
+      # đúng lỗi hay gặp: thiếu `COPY packages/...` sau khi thêm dependency.
+      - name: Build image thật (Dockerfile chỉ được kiểm ở đây)
+        run: docker build --build-arg SOURCE_COMMIT=${{ github.sha }} -f apps/worker/Dockerfile -t hnca-worker:ci .
+
+  # apps/web — THÊM 2026-09-09. Trước đó `apps/web` KHÔNG có job nào: lint,
+  # typecheck, test và `next build` chưa bao giờ chạy trong CI, nên web vỡ chỉ
+  # lộ ra lúc Coolify deploy — mà Coolify vẫn phục vụ image CŨ khi build đỏ,
+  # tức trang vẫn 200 và không ai biết. Khoảng trống này đã ghi trong
+  # `KNOWN_ISSUES.md` khi đóng R-09.
+  #
+  # KHÔNG cần Postgres: `apps/web` không chạm DB (mọi lời gọi dữ liệu đi qua
+  # `hnca-api` từ TRÌNH DUYỆT — xem `app/web-health/route.ts`).
+  web:
+    needs: rao-cung
+    if: ${{ !cancelled() && needs.rao-cung.outputs.web == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          # 22, KHÔNG phải 20 như các job khác — đo được ngay lần CI đầu tiên
+          # của job này (2026-09-09): `jsdom@30` kéo `undici@8`, mà undici v8
+          # khai `engines.node >= 22.19.0`. Trên Node 20 nó chết với
+          # `webidl.util.markAsUncloneable is not a function`. Máy dev chạy
+          # Node 26 nên KHÔNG BAO GIỜ thấy — đúng loại lệch mà job này sinh ra
+          # để bắt (trước đây web test chỉ chạy trên một cái laptop).
+          #
+          # ⚠️ Đây là Node của RUNNER, chỉ ảnh hưởng lint/typecheck/test.
+          # Runtime production vẫn `node:20-slim` (xem `apps/web/Dockerfile`) và
+          # KHÔNG bị đụng tới: `jsdom`/`undici` là devDependency, không nằm
+          # trong `.next/standalone`. Bước `docker build` ngay dưới build bằng
+          # đúng Node của image nên nó vẫn canh được runtime thật.
+          node-version: 22
+      - run: pnpm install --frozen-lockfile
+      # BẮT BUỘC, khác job `bot`: từ 2026-09-09 `apps/web` import THẬT
+      # `SESSION_RELEASE_LEAD_MINUTES` từ `@hnca/shared` (nợ R-09). `shared`
+      # publish qua `dist/` mà `dist/` bị .gitignore ⇒ runner không có sẵn
+      # artifact ⇒ thiếu bước này thì typecheck đỏ TS2307.
+      - run: pnpm --filter @hnca/shared build
+      - run: pnpm --filter @hnca/assistant build
+      - run: pnpm --filter @hnca/web lint
+      - run: pnpm --filter @hnca/web typecheck
+      - run: pnpm --filter @hnca/web test
+      # Chạy kiểm thử với đồng hồ dịch chuyển tương lai (+400 ngày) để bắt sớm
+      # các fixture phụ thuộc thời điểm chạy (time-bomb).
+      - run: pnpm --filter @hnca/web test:clock-shift
+      - run: pnpm --filter @hnca/web build
+      # `next build` KHÔNG phải `docker build`. Sửa hỏng `apps/web/Dockerfile`
+      # thì mọi bước trên vẫn xanh và chỉ Coolify mới đỏ — mà Coolify build đỏ
+      # thì nó tiếp tục phục vụ image CŨ, trang vẫn 200, không ai biết. Đúng
+      # loại lỗi suýt xảy ra 2026-09-09 khi R-09 thêm `COPY packages/shared`
+      # (lúc đó phải `docker build` tay ở máy mới yên tâm).
+      - name: Build image thật (Dockerfile chỉ được kiểm ở đây, không ở next build)
+        run: docker build --build-arg SOURCE_COMMIT=${{ github.sha }} -f apps/web/Dockerfile -t hnca-web:ci .
+      # Build xong KHÔNG chứng minh chạy được: `.next/standalone` thiếu file là
+      # image build XANH rồi crash/vỡ giao diện lúc chạy (cảnh báo này viết sẵn
+      # trong chính `apps/web/Dockerfile`). Nên phải khởi động thật và hỏi nó.
+      # Kiểm keyword `hnca-web` (Kuma cũng so đúng chuỗi này) VÀ `commit` —
+      # `commit` sai/thiếu nghĩa là đường ARG→ENV đứt, thứ đã tốn một vòng đi
+      # tìm hôm nay.
+      - name: Chạy thử image và xác nhận /web-health trả đúng app + commit
+        run: |
+          set -euo pipefail
+          # `trap` chứ không phải `docker rm` ở cuối: mọi đường THẤT BẠI bên dưới
+          # đều `exit 1` trước khi tới dòng cuối, nên bản đầu để container chạy
+          # tiếp — rác trong runner và cầm cổng 3100 cho bước sau
+          # (reviewer bắt 2026-09-09). `|| true` để lỗi dọn không nuốt mất mã
+          # thoát thật của bước.
+          trap 'docker rm -f web-ci >/dev/null 2>&1 || true' EXIT
+          docker run -d --name web-ci -p 3100:3100 hnca-web:ci
+          for i in $(seq 1 30); do
+            if curl -fsS --max-time 3 http://127.0.0.1:3100/web-health > /tmp/wh.json 2>/dev/null; then break; fi
+            sleep 1
+            if [ "$i" = "30" ]; then echo "FAIL: container không trả lời sau 30s"; docker logs web-ci; exit 1; fi
+          done
+          cat /tmp/wh.json; echo
+          grep -q '"hnca-web"' /tmp/wh.json || { echo "FAIL: mất dấu nhận dạng hnca-web (monitor Kuma sẽ đỏ oan)"; exit 1; }
+          grep -q "\"commit\":\"${{ github.sha }}\"" /tmp/wh.json || { echo "FAIL: commit không tới được image — đứt đường ARG->ENV"; exit 1; }
+
+  # apps/web trên trình duyệt thật — ADR-006 C3 (panda-os `docs/adr/ADR-006-browser-ui-audit.md`): axe, chữ dưới 12px,
+  # vùng bấm và bố cục 4K ở 10 màn chính × 390/1440/2560/3840, so với `apps/web/.ui-audit-baseline.json` (chỉ giảm, không tăng).
+  # KHÔNG nằm trong `scripts/verify.sh` (máy Panda không cần Chromium). Dữ liệu và đăng nhập là mock ngay trong trình duyệt
+  # (`apps/web/e2e/mock-api.ts`): không DB, không api, không cookie ký. Bản build production chạy từ `.next/standalone`,
+  # chép `.next/static` và `public` vào cạnh như `apps/web/Dockerfile`. Chỉ Chromium, KHÔNG `--with-deps` (không sudo/apt trên máy dùng chung).
+  ui-browser:
+    needs: rao-cung
+    if: ${{ !cancelled() && needs.rao-cung.outputs.web == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Thư mục cố định trên runner: Chromium tải một lần, các lượt sau dùng lại.
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/../.cache/ms-playwright
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @hnca/shared build
+      - run: pnpm --filter @hnca/assistant build
+      - run: pnpm --filter @hnca/web build
+      - name: Chép static và public vào bản standalone (như apps/web/Dockerfile)
+        run: |
+          cp -R apps/web/.next/static apps/web/.next/standalone/apps/web/.next/static
+          cp -R apps/web/public apps/web/.next/standalone/apps/web/public
+      - name: Chromium cho Playwright (cache cố định)
+        run: pnpm --filter @hnca/web exec playwright install chromium
+      - name: Kiểm 10 màn × 4 viewport trên trình duyệt thật
+        run: pnpm --filter @hnca/web exec playwright test -c e2e/playwright.config.ts
+
+  # apps/zalo-bot — webhook receiver + echo xác nhận (Dely Architectural, 2026-09-02)
+  # Cần Postgres thật đã chạy migration 012 để test:integration.
+  zalo-bot:
+    needs: rao-cung
+    if: ${{ !cancelled() && needs.rao-cung.outputs.zalo-bot == 'true' }}
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: hnca_test
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/hnca_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: pnpm install --frozen-lockfile
+      - run: node db/run-migrations.mjs
+      - run: pnpm --filter @hnca/assistant build
+      - run: pnpm eslint apps/zalo-bot/src --max-warnings=0
+      - run: pnpm --filter @hnca/zalo-bot typecheck
+      - run: pnpm --filter @hnca/zalo-bot test
+      - run: pnpm --filter @hnca/zalo-bot test:integration
+      - run: pnpm --filter @hnca/zalo-bot build

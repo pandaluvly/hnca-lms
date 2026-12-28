@@ -1,0 +1,61 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+# `.data/` — dùng bởi `apps/ingestion` (INGESTION_SCRATCH_DIR default
+# `./.data/ingestion-scratch`, B18) cho file audio/video/PDF tạm lúc xử lý.
+# KHÔNG còn liên quan vector store — `apps/api` đổi sang Qdrant (server thật
+# qua HTTP, `QDRANT_URL`) 2026-08-22, không còn `LANCEDB_PATH`/file on-disk
+# nào để ignore (pattern `data/lancedb/` cũ đã gỡ, dead từ lúc đổi hạ tầng).
+.data/
+.pnpm-store/
+*.tsbuildinfo
+
+# Serena MCP (local tooling config, không phải part của codebase hnca).
+.serena/
+
+# Thư mục scratch dùng để verify typecheck/test thật trong sandbox Cowork
+# (tsc compile tay + `node --test` trực tiếp, bypass `tsx`/esbuild bị lệch
+# platform darwin/linux khi mount vào sandbox — xem KNOWN_ISSUES.md
+# "apps/bot — 0 test tự động", cập nhật 2026-08-24). Không phải build output
+# thật, không cần trong repo. Pattern có `*` vì có thể sinh nhiều thư mục
+# đánh số (.verify-tmp2/, ...) khi chạy verify nhiều lần trong 1 phiên.
+.verify-tmp*/
+# Cùng lý do (phiên 2026-08-29, verify apps/bot bằng tsc --outDir tay) —
+# sandbox Cowork không xoá được thư mục đã ghi trong workspace folder (quyền
+# hệ thống, không phải lỗi) nên các thư mục `dist-tmp*/` này còn sót lại trên
+# máy Panda, KHÔNG PHẢI build output thật, KHÔNG cần trong repo, an toàn xoá
+# tay bất cứ lúc nào.
+apps/bot/dist-tmp*/
+
+# Build output của Next (`apps/web`). Thêm 2026-09-07 khi dựng `apps/web`.
+# Không có dòng này thì `git add -A` nuốt luôn ~8 MB rác build (BUILD_ID,
+# turbopack cache, source map) — và cùng lúc đó ESLint gốc cũng quét nó, báo
+# 4 642 lỗi ma. Cả hai đều là lỗi PHẠM VI, không phải nợ kỹ thuật.
+.next/
+next-env.d.ts
+
+# File tạm của Dely (prompt/handoff cho thợ) — không bao giờ commit
+.dely-*
+.dely-dispatch/
+
+# Zoom Meeting SDK tự host cho `apps/web/public/zoom/*.html` — `apps/web/scripts/copy-zoom-sdk.mjs` chép từ
+# `node_modules/@zoom/meetingsdk` (~100 MB) trước `next dev`/`next build`; không commit.
+apps/web/public/zoom/sdk/
+
+# `apps/stt` (Python): môi trường ảo và cache công cụ.
+apps/stt/.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+# Ghi chú và cấu hình trợ lý lập trình: chỉ ở máy người phát triển.
+.ai/
+.claude/
+AGENTS.md
+CLAUDE.md
+.gitnexus/
+.worktrees/

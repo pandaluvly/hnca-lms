@@ -1,0 +1,4 @@
+{
+  "include": ["apps/web/app/**", "apps/web/components/**", "apps/web/lib/**"],
+  "exclude": ["**/*.test.*", "**/*.spec.*", "**/*.stories.*", "**/__tests__/**", "apps/web/test/**"]
+}

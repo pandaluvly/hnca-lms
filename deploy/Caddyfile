@@ -1,0 +1,16 @@
+# Reverse proxy cho máy thử: gom web và api về một địa chỉ http://localhost:8080.
+# Phiên đăng nhập dùng cookie `__Host-`, chỉ hoạt động khi web và api chung một địa chỉ.
+# Lên máy chủ thật: thay `:8080` bằng tên miền (Caddy tự xin chứng chỉ HTTPS) và đổi hai địa chỉ phía sau.
+:8080 {
+	@api path /v1/* /api/auth/* /health/* /mcp /mcp/* /.well-known/*
+	handle @api {
+		reverse_proxy host.docker.internal:3001 {
+			# api tin header này khi giới hạn số lần đăng nhập, nên proxy phải tự ghi đè giá trị client gửi.
+			# Có Cloudflare đứng trước thì bỏ dòng này: Cloudflare đã đặt đúng IP người dùng.
+			header_up CF-Connecting-IP {remote_host}
+		}
+	}
+	handle {
+		reverse_proxy host.docker.internal:3100
+	}
+}

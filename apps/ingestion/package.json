@@ -1,0 +1,31 @@
+{
+  "name": "@hnca/ingestion",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "eslint . --max-warnings=0",
+    "run": "tsx src/run-ingestion.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/run-ingestion.js",
+    "test": "tsx --test $(find src -name '*.spec.ts')",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "start:loop": "node dist/run-loop.js",
+    "run:loop": "tsx src/run-loop.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1115.0",
+    "@qdrant/js-client-rest": "^1.19.0",
+    "pdf-parse": "^1.1.1",
+    "pg": "^8.11.5",
+    "zod": "^3.23.8",
+    "dotenv": "^16.4.5"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.10",
+    "@types/pg": "^8.11.10",
+    "@types/pdf-parse": "^1.1.4",
+    "typescript": "^5.5.4",
+    "tsx": "^4.16.2"
+  }
+}

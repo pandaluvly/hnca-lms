@@ -1,0 +1,10 @@
+# Thư mục này CỐ Ý tồn tại dù đang rỗng.
+#
+# `apps/web/Dockerfile` copy `public/` vào image bằng một lệnh COPY không điều
+# kiện. Docker COPY sẽ LỖI nếu thư mục nguồn không có, nên nếu để `public/`
+# biến mất thì build đỏ ngay — đó là điều mong muốn, hơn hẳn cách ngược lại.
+#
+# Vì sao không bỏ hẳn COPY cho tới khi nào thật sự cần: `.next/standalone` của
+# Next KHÔNG bao gồm `public/`. Bỏ COPY thì hôm nay vẫn xanh (chưa có file nào),
+# nhưng ngày ai đó thêm `public/logo.svg` thì image vẫn build XANH, ảnh 404 lúc
+# chạy, và không cổng nào bắt được — review độc lập 2026-09-08 bắt đúng chỗ này.

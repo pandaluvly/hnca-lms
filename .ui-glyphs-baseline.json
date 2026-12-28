@@ -1,0 +1,12 @@
+{
+  "apps/web/app/(shell)/lop-cua-toi/[cohortId]/buoi/[sessionId]/page.tsx": 1,
+  "apps/web/components/course/MyAssignmentList.tsx": 1,
+  "apps/web/components/course/SessionItem.tsx": 1,
+  "apps/web/components/course/TodoList.tsx": 1,
+  "apps/web/components/staff/CohortStaffingSection.tsx": 1,
+  "apps/web/components/staff/SanSangKhaiGiang.tsx": 1,
+  "apps/web/components/staff/SessionDiemDanh.tsx": 1,
+  "apps/web/components/staff/StaffSessionsScreen.tsx": 1,
+  "apps/web/components/staff/ZaloLinkStatusSection.tsx": 1,
+  "apps/web/components/ui/breadcrumb.tsx": 1
+}
