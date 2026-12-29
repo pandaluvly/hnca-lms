@@ -118,7 +118,7 @@ const khaoSatQuestionSchema = z.object({
   question_type: z.string(),
   required: z.boolean(),
   label: z.string(),
-  options: z.unknown().nullable(),
+  options: z.unknown().nullable().optional(),
 });
 
 const khaoSatSessionSchema = z.object({ id: z.string(), session_date: z.string() });
@@ -162,8 +162,8 @@ const khaoSatResultsSchema = z.object({
   })).optional(),
   nps: z.number().nullable(),
   mean_rating: z.number().nullable(),
-  mean_per_session: z.record(z.number()),
-  option_counts: z.record(z.record(z.number())),
+  mean_per_session: z.record(z.string(), z.number()),
+  option_counts: z.record(z.string(), z.record(z.string(), z.number())),
   responses: z.array(z.object({
     id: z.string().optional(),
     submitted_at: z.string().optional(),
@@ -173,7 +173,7 @@ const khaoSatResultsSchema = z.object({
       order_index: z.number().int(),
       number: z.string().nullable(),
       text: z.string().nullable(),
-      value: z.unknown().nullable(),
+      value: z.unknown().nullable().optional(),
     })),
     /** Chỉ bài có tên. Bài ẩn danh không bao giờ có trường này. `trich_dan` là `null` khi học viên đã rút. */
     lien_he: z.object({ tu_van: z.string().nullable(), trich_dan: z.string().nullable(), trich_dan_rut: z.boolean() }).optional(),
@@ -667,7 +667,7 @@ const myNotificationSchema = z.object({
   type: z.string(),
   title: z.string(),
   body: z.string(),
-  data_json: z.unknown(),
+  data_json: z.unknown().optional(),
   created_at: z.string(),
   read_at: z.string().nullable(),
 });
@@ -1069,7 +1069,7 @@ export type MyAssignment = z.infer<typeof myAssignmentSchema>;
 /** R-05 KHÔNG phân trang — `me.controller.ts::listMyAssignments` luôn trả `next_cursor: null`. */
 export const myAssignmentsResponseSchema = listEnvelope(myAssignmentSchema);
 
-const assistantMessageSchema = z.object({ reply: z.string(), proposed_action: z.unknown().nullable() });
+const assistantMessageSchema = z.object({ reply: z.string(), proposed_action: z.unknown().nullable().optional() });
 export type AssistantMessage = z.infer<typeof assistantMessageSchema>;
 export const assistantMessageResponseSchema = successEnvelope(assistantMessageSchema);
 
@@ -1225,7 +1225,7 @@ export type WebsiteOrderListItem = z.infer<typeof websiteOrderListItemSchema>;
 export const websiteOrdersResponseSchema = listEnvelope(websiteOrderListItemSchema);
 
 const websiteOrderDetailSchema = websiteOrderListItemSchema.extend({
-  payload: z.record(z.unknown()),
+  payload: z.record(z.string(), z.unknown()),
   order_id: z.string().nullable(),
   ghi_chu_xu_ly: z.string().nullable(),
   resolved_by: z.object({ id: z.string(), ho_ten: z.string() }).nullable(),

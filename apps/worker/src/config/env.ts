@@ -176,7 +176,7 @@ export const envSchema = z.object({
   // `config_missing` lúc gửi, nên chặn ngay khi khởi động.
   if (env.BREVO_API_KEY !== undefined && env.HNCA_WEB_BASE_URL === undefined) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: "custom",
       path: ["HNCA_WEB_BASE_URL"],
       message: "bắt buộc khi đã đặt BREVO_API_KEY (gửi mail bật)",
     });

@@ -241,7 +241,7 @@ export function isAbortError(err: unknown): boolean {
   return typeof err === "object" && err !== null && (err as { name?: unknown }).name === "AbortError";
 }
 
-async function request<T>(path: string, schema: z.ZodType<T, z.ZodTypeDef, unknown>): Promise<T> {
+async function request<T>(path: string, schema: z.ZodType<T>): Promise<T> {
   let res: Response;
   try {
     res = await fetch(path, {

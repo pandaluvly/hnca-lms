@@ -3,7 +3,7 @@ import { positiveIdString } from "../../common/utils/pg-bigint-id";
 
 const answerSchema = z.object({
   questionId: positiveIdString("questionId must be a positive integer"),
-  value: z.unknown(),
+  value: z.unknown().optional(),
   otherText: z.string().trim().min(1).max(5000).optional(),
 }).strict();
 

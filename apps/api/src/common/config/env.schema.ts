@@ -231,7 +231,7 @@ export const envSchema = z.object({
 
   if (botSecrets.some((secret) => secret !== undefined && zaloSecrets.includes(secret))) {
     context.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: "custom",
       path: ["ZALO_BOT_SERVICE_SECRET"],
       message: "BOT_SERVICE_SECRET* and ZALO_BOT_SERVICE_SECRET* must be distinct.",
     });

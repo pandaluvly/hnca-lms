@@ -52,7 +52,7 @@ export interface McpCallContext {
   correlationId?: string;
 }
 
-export interface McpToolDefinition<S extends z.AnyZodObject = z.AnyZodObject> {
+export interface McpToolDefinition<S extends z.ZodObject = z.ZodObject> {
   name: string;
   title: string;
   description: string;
@@ -69,7 +69,7 @@ export interface McpToolDefinition<S extends z.AnyZodObject = z.AnyZodObject> {
   handler(deps: McpToolDeps, input: z.infer<S>, ctx: McpCallContext): Promise<unknown>;
 }
 
-function defineTool<S extends z.AnyZodObject>(tool: McpToolDefinition<S>): McpToolDefinition<S> {
+function defineTool<S extends z.ZodObject>(tool: McpToolDefinition<S>): McpToolDefinition<S> {
   return tool;
 }
 
@@ -109,7 +109,7 @@ async function assertStudentInCohort(deps: McpToolDeps, userId: bigint, cohortId
   }
 }
 
-const submitShape = submitAssignmentBodySchema.innerType().shape;
+const submitShape = submitAssignmentBodySchema.shape;
 const draftShape = putAssignmentDraftBodySchema.shape;
 
 export const MCP_TOOLS: readonly McpToolDefinition[] = [

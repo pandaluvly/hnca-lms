@@ -16,7 +16,7 @@ function describeShape(schema: z.ZodTypeAny, prefix = "", out: Record<string, st
       if (inner instanceof z.ZodNullable) suffix += "|null";
       else if (inner instanceof z.ZodOptional) suffix += "|undefined";
       else break;
-      inner = inner.unwrap();
+      inner = inner.unwrap() as z.ZodTypeAny;
     }
     if (inner instanceof z.ZodObject) {
       if (suffix !== "") out[path] = `object${suffix}`;
@@ -29,7 +29,7 @@ function describeShape(schema: z.ZodTypeAny, prefix = "", out: Record<string, st
     else if (inner instanceof z.ZodNumber) out[path] = `number${suffix}`;
     else if (inner instanceof z.ZodBoolean) out[path] = `boolean${suffix}`;
     else if (inner instanceof z.ZodEnum) out[path] = `enum(${inner.options.join(",")})${suffix}`;
-    else throw new Error(`${path}: kiểu Zod chưa hỗ trợ: ${inner._def.typeName}`);
+    else throw new Error(`${path}: kiểu Zod chưa hỗ trợ: ${inner.def.type}`);
   }
   return out;
 }

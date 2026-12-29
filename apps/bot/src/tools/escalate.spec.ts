@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createEscalateMentorTool, ESCALATIONS_PATH } from "./escalate.js";
 import { ApiError, type BotActorContext } from "../apiClient.js";
 import type { FlexibleSchema } from "ai";
-import type { ZodTypeAny } from "zod";
+import type { ZodType } from "zod";
 
 /**
  * Test cho `createEscalateMentorTool` (`escalate_mentor`) — VIẾT LẠI sau
@@ -21,7 +21,7 @@ type ExecResult<Tool extends { execute?: (...args: never[]) => unknown }> = Excl
 
 // `tool.inputSchema` là `FlexibleSchema` (zod | JSON Schema | lazy); các tool của bot luôn khai zod.
 function parseInput(schema: FlexibleSchema<unknown> | undefined, value: unknown) {
-  return (schema as unknown as ZodTypeAny).parse(value);
+  return (schema as unknown as ZodType<Record<string, unknown>>).parse(value);
 }
 function descriptionOf(tool: { description?: unknown }): string {
   return String(tool.description ?? "");

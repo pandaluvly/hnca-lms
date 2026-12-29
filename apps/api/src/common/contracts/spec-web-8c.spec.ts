@@ -229,61 +229,59 @@ function parseMachineCell(text: string, where: string): Facts {
 // 3. Soi schema Zod đang chạy
 // --------------------------------------------------------------------------
 
-/* eslint-disable @typescript-eslint/no-explicit-any -- Zod 3 không expose `_def` trong type công
-   khai; đọc nội bộ là cách DUY NHẤT soi schema mà không chép bảng vào code. Phạm vi `any` được
-   giữ trong đúng khối này. */
+/* eslint-disable @typescript-eslint/no-explicit-any -- soi schema bất kỳ qua `def` nên không có một
+   kiểu Zod cụ thể nào mô tả được. Phạm vi `any` được giữ trong đúng khối này. */
+
+const WRAPPERS = ["optional", "nullable", "default"];
+
+/**
+ * `transform`/`preprocess` đổi cả GIÁ TRỊ, không chỉ chấp nhận hay không, nên chưa có token nào tả
+ * được ⇒ nổ để người viết phải quyết. `pipe` nối hai schema (id ép sang bigint) thì để nguyên.
+ */
+function assertNoTransform(schema: any): void {
+  const def = schema?.def;
+  if (def?.type !== "pipe") return;
+  if (def.in?.def.type === "transform" || def.out?.def.type === "transform") {
+    throw new Error(`Schema có transform/preprocess, chưa có token trong văn phạm §8c.2 — đừng để nó vô hình.`);
+  }
+}
+
+/** Zod gộp mọi check đổi chuỗi vào một loại `overwrite`, nên nhận ra `.trim()` bằng cách chạy thử. */
+function isTrim(check: any): boolean {
+  return check.tx("  Ab c  ") === "Ab c";
+}
+
+/**
+ * Mọi check khai trên chính lớp này. Định dạng viết ở cấp cao nhất (`z.uuid()`, `z.int()`) tự nó là
+ * một check và không nằm trong `def.checks`, nên phải đọc cả hai chỗ.
+ */
+function ownChecks(schema: any): any[] {
+  const own = schema?.def?.check === undefined ? [] : [schema.def];
+  return [...own, ...(schema?.def?.checks ?? []).map((check: any) => check._zod.def)];
+}
 
 function factsOfSchema(schema: any): Facts {
   const facts = emptyFacts();
   let s = schema;
-  for (;;) {
-    const kind = s?._def?.typeName;
-    if (kind === "ZodOptional") { facts.optional = true; s = s._def.innerType; }
-    else if (kind === "ZodNullable") { facts.nullable = true; s = s._def.innerType; }
-    else if (kind === "ZodDefault") {
-      facts.defaultValue = String(s._def.defaultValue());
+  // `.optional().refine()` gắn check lên lớp bọc, không lên schema bên trong ⇒ gom ở mọi lớp.
+  const checks: any[] = [];
+  while (WRAPPERS.includes(s?.def?.type)) {
+    if (s.def.type === "optional") facts.optional = true;
+    else if (s.def.type === "nullable") facts.nullable = true;
+    else {
+      facts.defaultValue = String(s.def.defaultValue);
       facts.optional = true; // `.default()` khiến vắng mặt vẫn hợp lệ
-      s = s._def.innerType;
-    } else if (kind === "ZodEffects") {
-      // KHÔNG bóc im lặng: `.refine()` là một ràng buộc THẬT (vd `startDate` phải là ngày lịch
-      // có thật) mà bản trước làm vô hình — trái đúng câu "code có gì SPEC phải khai" (review
-      // độc lập vòng 2). `transform`/`preprocess` thì đổi cả GIÁ TRỊ, không chỉ chấp nhận hay
-      // không, nên chưa có token nào tả được ⇒ nổ để người viết phải quyết.
-      const effect = s._def.effect?.type;
-      if (effect === "refinement") {
-        if (facts.refine) {
-          throw new Error(
-            "Schema có HAI `.refine()` chồng nhau — token `refine` là boolean nên không tả được " +
-              "cả hai. Gộp lại, hoặc mở rộng văn phạm §8c.2.",
-          );
-        }
-        facts.refine = true;
-      }
-      else {
-        throw new Error(
-          `ZodEffects loại "${effect}" chưa có token trong văn phạm §8c.2 — đừng để nó vô hình.`,
-        );
-      }
-      s = s._def.schema;
     }
-    else break;
+    checks.push(...ownChecks(s));
+    s = s.def.innerType;
   }
+  assertNoTransform(s);
+  checks.push(...ownChecks(s));
 
-  if (s?._def?.typeName === "ZodBoolean") facts.boolean = true;
-  if (s?._def?.typeName === "ZodEnum") facts.enumValues = [...s._def.values];
-  if (s?._def?.typeName === "ZodArray") {
-    if (s._def.exactLength != null) {
-      throw new Error(
-        "ZodArray `.length()` chưa có token trong văn phạm §8c.2 — thêm token rồi hẵng dùng.",
-      );
-    }
-    facts.arrayMin = s._def.minLength?.value;
-    facts.arrayMax = s._def.maxLength?.value;
-    return facts;
-  }
+  if (s?.def?.type === "boolean") facts.boolean = true;
+  if (s?.def?.type === "enum") facts.enumValues = [...s.options];
 
-  const checks = s?._def?.checks ?? [];
-  facts.int = checks.some((c: any) => c.kind === "int");
+  facts.int = checks.some((c) => c.check === "number_format" && c.format === "safeint");
   // Cùng kỷ luật `claim()` như phía SPEC, nhưng cho phía CODE: `.min(2).min(1)` hay hai
   // `.regex()` chồng nhau sẽ để check sau ghi đè check trước, và cổng so với bảng vẫn xanh
   // trong khi schema thật chặt/lỏng hơn bảng (review độc lập vòng 3).
@@ -297,35 +295,48 @@ function factsOfSchema(schema: any): Facts {
     }
     seen.add(name);
   };
+  const isArray = s?.def?.type === "array";
+  const setBound = (side: "min" | "max", value: unknown, inclusive: boolean) => {
+    claimCode(side);
+    if (isArray) {
+      if (side === "min") facts.arrayMin = value as number;
+      else facts.arrayMax = value as number;
+      return;
+    }
+    const n = normalizeBound(value as any, inclusive, facts.int, side);
+    if (side === "min") { facts.min = n.value; facts.minInclusive = n.inclusive; }
+    else { facts.max = n.value; facts.maxInclusive = n.inclusive; }
+  };
   for (const check of checks) {
-    switch (check.kind) {
-      // `int` đã được đọc ở `facts.int` phía trên (cần biết TRƯỚC khi quy đổi cận), ở đây chỉ
-      // khai nhận để nó không rơi vào nhánh "check lạ".
-      case "int": break;
-      case "trim": claimCode("trim"); facts.trim = true; break;
-      case "regex": claimCode("regex"); facts.regex = true; break;
-      case "email": claimCode("email"); facts.email = true; break;
-      case "url": claimCode("url"); facts.url = true; break;
-      case "datetime": claimCode("datetime"); facts.datetime = true; break;
-      case "multipleOf": claimCode("bội số"); facts.multipleOf = String(check.value); break;
-      case "min": {
-        claimCode("min");
-        const n = normalizeBound(check.value, check.inclusive !== false, facts.int, "min");
-        facts.min = n.value; facts.minInclusive = n.inclusive;
+    switch (check.check) {
+      // `.refine()` là một ràng buộc THẬT (vd `startDate` phải là ngày lịch có thật): SPEC phải khai.
+      case "custom": claimCode("refine"); facts.refine = true; break;
+      case "min_length": setBound("min", check.minimum, true); break;
+      case "max_length": setBound("max", check.maximum, true); break;
+      case "greater_than": setBound("min", check.value, check.inclusive); break;
+      case "less_than": setBound("max", check.value, check.inclusive); break;
+      case "multiple_of": claimCode("bội số"); facts.multipleOf = String(check.value); break;
+      case "number_format":
+        // `int` đã được đọc ở `facts.int` phía trên (cần biết TRƯỚC khi quy đổi cận).
+        if (check.format !== "safeint") throw new Error(`Định dạng số Zod LẠ "${check.format}".`);
         break;
-      }
-      case "max": {
-        claimCode("max");
-        const n = normalizeBound(check.value, check.inclusive !== false, facts.int, "max");
-        facts.max = n.value; facts.maxInclusive = n.inclusive;
+      case "overwrite":
+        if (!isTrim(check)) throw new Error("Check Zod đổi chuỗi không phải `.trim()` chưa có token trong văn phạm §8c.2.");
+        claimCode("trim"); facts.trim = true;
         break;
-      }
-      case "length": case "startsWith": case "endsWith": case "includes":
-      case "toLowerCase": case "toUpperCase": case "finite": case "uuid":
-        throw new Error(`Check Zod "${check.kind}" chưa có token tương ứng trong văn phạm §8c.2.`);
+      case "string_format":
+        switch (check.format) {
+          case "regex": claimCode("regex"); facts.regex = true; break;
+          case "email": claimCode("email"); facts.email = true; break;
+          case "url": claimCode("url"); facts.url = true; break;
+          case "datetime": claimCode("datetime"); facts.datetime = true; break;
+          default:
+            throw new Error(`Định dạng chuỗi Zod "${check.format}" chưa có token tương ứng trong văn phạm §8c.2.`);
+        }
+        break;
       default:
         throw new Error(
-          `Check Zod LẠ "${check.kind}" — code có ràng buộc mà văn phạm §8c.2 không biểu diễn ` +
+          `Check Zod LẠ "${check.check}" — code có ràng buộc mà văn phạm §8c.2 không biểu diễn ` +
             `được. Thêm token mới vào §8c.2 + văn phạm, đừng để nó vô hình.`,
         );
     }
@@ -335,27 +346,23 @@ function factsOfSchema(schema: any): Facts {
 
 function unwrapToCore(schema: any): any {
   let s = schema;
-  for (;;) {
-    const kind = s?._def?.typeName;
-    if (["ZodOptional", "ZodNullable", "ZodDefault"].includes(kind)) s = s._def.innerType;
-    else if (kind === "ZodEffects") s = s._def.schema;
-    else return s;
-  }
+  while (WRAPPERS.includes(s?.def?.type)) s = s.def.innerType;
+  return s;
 }
 
 function shapeOf(schema: any): Record<string, any> {
   const core = unwrapToCore(schema);
-  if (core?._def?.typeName === "ZodArray") return shapeOf(core._def.type);
-  if (core?._def?.typeName !== "ZodObject") {
-    throw new Error(`Schema không phải ZodObject: ${core?._def?.typeName}`);
+  if (core?.def?.type === "array") return shapeOf(core.def.element);
+  if (core?.def?.type !== "object") {
+    throw new Error(`Schema không phải ZodObject: ${core?.def?.type}`);
   }
-  return core._def.shape();
+  return core.shape;
 }
 
 function isStrict(schema: any): boolean {
   const core = unwrapToCore(schema);
-  const target = core?._def?.typeName === "ZodArray" ? unwrapToCore(core._def.type) : core;
-  return target?._def?.unknownKeys === "strict";
+  const target = core?.def?.type === "array" ? unwrapToCore(core.def.element) : core;
+  return target?.def?.catchall?.def.type === "never";
 }
 
 /* eslint-enable @typescript-eslint/no-explicit-any */
@@ -487,5 +494,34 @@ describe("SPEC-web §8c.2 — cận request KHỚP schema Zod đang chạy", () 
     expect(
       createEnrollmentBodySchema.safeParse({ cohortId: "1", email: "a@b.com", hoTen: "A", dongYNhanTin: false }).success,
     ).toBe(true);
+  });
+});
+
+describe("factsOfSchema không để ràng buộc nào vô hình", () => {
+  it.each([
+    ["trong", z.string().refine(() => true)],
+    ["sau optional", z.string().optional().refine(() => true)],
+    ["sau nullable", z.string().nullable().refine(() => true)],
+    ["sau default", z.string().default("x").refine(() => true)],
+  ])("thấy `.refine()` đặt %s", (_label, schema) => {
+    expect(factsOfSchema(schema).refine).toBe(true);
+  });
+
+  it.each([
+    ["hai refine ở hai lớp", z.string().refine(() => true).optional().refine(() => true)],
+    ["hai regex", z.string().regex(/a/).regex(/b/)],
+    ["uuid trên chuỗi", z.string().uuid()],
+    ["uuid cấp cao nhất", z.uuid().optional()],
+    ["đổi chữ thường", z.string().toLowerCase()],
+    ["preprocess", z.preprocess((value) => value, z.string())],
+    ["transform", z.string().transform((value) => value)],
+    ["độ dài cố định", z.array(z.string()).length(2)],
+  ])("ném lỗi khi gặp %s", (_label, schema) => {
+    expect(() => factsOfSchema(schema)).toThrow();
+  });
+
+  it("đọc định dạng viết ở cấp cao nhất", () => {
+    expect(factsOfSchema(z.email()).email).toBe(true);
+    expect(factsOfSchema(z.int().min(1))).toMatchObject({ int: true, min: 1 });
   });
 });

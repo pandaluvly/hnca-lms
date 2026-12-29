@@ -7,13 +7,13 @@ import { z } from "zod";
 import { staffCohortSchema } from "./schemas.js";
 
 function describeZodShape(schema: z.ZodTypeAny): string {
-  if (schema instanceof z.ZodOptional) return `${describeZodShape(schema.unwrap())}|undefined`;
-  if (schema instanceof z.ZodNullable) return `${describeZodShape(schema.unwrap())}|null`;
+  if (schema instanceof z.ZodOptional) return `${describeZodShape(schema.unwrap() as z.ZodTypeAny)}|undefined`;
+  if (schema instanceof z.ZodNullable) return `${describeZodShape(schema.unwrap() as z.ZodTypeAny)}|null`;
   if (schema instanceof z.ZodString) return "string";
   if (schema instanceof z.ZodNumber) return "number";
   if (schema instanceof z.ZodBoolean) return "boolean";
   if (schema instanceof z.ZodEnum) return `enum(${schema.options.join(",")})`;
-  throw new Error(`Unsupported R-16 schema field: ${schema._def.typeName}`);
+  throw new Error(`Unsupported R-16 schema field: ${schema.def.type}`);
 }
 
 test("R-16 Markdown shape và Zod staff cohort khớp nhau", () => {
