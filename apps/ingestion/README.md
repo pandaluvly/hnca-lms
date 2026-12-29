@@ -6,7 +6,7 @@ transcript) vào Qdrant collection `curriculum_chunks`, phục vụ `API-BOT-24`
 chạy tay hoặc qua cron/scheduled job riêng, không phải HTTP server.
 
 > **Đổi hạ tầng vector store 2026-08-22: LanceDB → Qdrant** (§13 Q6
-> SPEC-rag mở lại — xem `TECHNICAL_NOTES.md` cùng ngày). LanceDB là
+> SPEC-rag). LanceDB là
 > embedded/file-based (như SQLite) — `apps/ingestion` (ghi) và `hnca-api`
 > (đọc) phải share ĐÚNG CÙNG 1 filesystem, không khả thi khi 2 tiến trình
 > chạy 2 container Coolify riêng biệt (không có cơ chế share Docker volume
