@@ -281,3 +281,12 @@ Bảng mới `lop_hoc.zoom_recording_quet` giữ nhịp quét lại danh sách f
 `hnca_worker_user` SELECT, INSERT và UPDATE theo cột nhịp quét (không DELETE); API, bot Zalo, ingestion không có quyền.
 Idempotent; áp lại sau GRANT rộng của CI (ci.yml ở `rao-cung`, `api`, `worker`). Test L3: `tests/invariants/db-zoom-083.test.mjs`.
 Chạy 083 trên PROD trước khi deploy worker mới; cần Panda duyệt.
+
+## Migration 084 — nới `auth.account.issuer`, unique theo `(providerId, accountId)`
+
+`084_auth_account_issuer.sql`. Better Auth từ 1.7.3 không ghi `issuer` và tìm tài khoản theo `(providerId, accountId)`; cột còn
+`NOT NULL` thì mọi request auth lỗi `SCHEMA_MISMATCH`. Migration cho `issuer` nhận NULL (giữ cột và giá trị cũ), thay unique
+`(issuer, accountId)` của 013 bằng `(providerId, accountId)`. Không đổi quyền. Idempotent, chạy lại cùng 013 vẫn đúng trạng thái.
+Bảng có cặp `(providerId, accountId)` trùng thì migration dừng, không đổi gì. Test L3: `tests/invariants/db-auth-account-084.test.mjs`.
+Chạy 084 trên PROD trước khi deploy api mới; cần Panda duyệt. Lùi api về Better Auth 1.7.2 thì điền `issuer` cho dòng NULL trước
+(câu UPDATE ở đầu file migration).

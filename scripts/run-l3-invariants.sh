@@ -14,7 +14,7 @@
 # song — không test DB nào khác quan sát hay deadlock với schema giữa chừng.
 set -uo pipefail
 
-ISOLATED=(db-assistant-turns-028.test.mjs db-programs-037.test.mjs db-session-staff-053.test.mjs db-zoom-058.test.mjs db-zoom-060.test.mjs db-zoom-061.test.mjs db-zoom-065.test.mjs db-zoom-069.test.mjs db-thu-vien-072.test.mjs db-knowledge-documents-075.test.mjs db-thu-vien-073.test.mjs db-thu-vien-076.test.mjs db-thu-vien-078.test.mjs db-thu-vien-082.test.mjs)
+ISOLATED=(db-auth-account-084.test.mjs db-assistant-turns-028.test.mjs db-programs-037.test.mjs db-session-staff-053.test.mjs db-zoom-058.test.mjs db-zoom-060.test.mjs db-zoom-061.test.mjs db-zoom-065.test.mjs db-zoom-069.test.mjs db-thu-vien-072.test.mjs db-knowledge-documents-075.test.mjs db-thu-vien-073.test.mjs db-thu-vien-076.test.mjs db-thu-vien-078.test.mjs db-thu-vien-082.test.mjs)
 
 if [[ $# -gt 0 ]]; then FILES=("$@"); else FILES=(tests/invariants/*.test.mjs); fi
 

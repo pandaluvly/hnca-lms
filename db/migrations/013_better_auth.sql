@@ -67,15 +67,7 @@ CREATE TABLE IF NOT EXISTS auth."account" (
   "id"                    TEXT NOT NULL PRIMARY KEY,
   "accountId"             TEXT NOT NULL,
   "providerId"            TEXT NOT NULL,
-  -- BẮT BUỘC với better-auth >= 1.7 (kiểm bằng `getAuthTables()` của chính bản
-  -- 1.7.2 đang cài, 2026-09-04: field `issuer`, required=true, không default).
-  -- Sự cố production 2026-09-04. Luồng thật, đọc từ chính dist đang cài:
-  -- `link-account.mjs:20` gọi `internalAdapter.findAccountOwnerByKey({issuer, accountId})`
-  -- NGAY ĐẦU callback, TRƯỚC mọi transaction; `internal-adapter.mjs:543` build query
-  -- `findOne` lọc theo `field: "issuer"`. Thiếu cột ⇒ query lỗi ⇒ `.catch` ở
-  -- `link-account.mjs:23-25` log rồi `redirectOnError(..., "internal_server_error")`.
-  -- Hệ quả: 3 bảng `auth` rỗng vì chưa từng chạy tới bước tạo user — KHÔNG phải do
-  -- rollback. Luồng này cũng không đi qua nhánh rethrow của `callback.mjs:242`.
+  -- Better Auth 1.7.0–1.7.2 đòi cột này; từ 1.7.3 không đọc, không ghi. Migration 084 cho nhận NULL.
   "issuer"                TEXT NOT NULL,
   "userId"                TEXT NOT NULL REFERENCES auth."user"("id") ON DELETE CASCADE,
   "accessToken"           TEXT,
@@ -124,10 +116,7 @@ $$;
 
 CREATE INDEX IF NOT EXISTS "session_userId_idx"            ON auth."session"("userId");
 CREATE INDEX IF NOT EXISTS "account_userId_idx"            ON auth."account"("userId");
--- Better Auth 1.7.2 khai báo `indexes: ["issuer","accountId"], unique: true` cho model
--- `account` (đọc bằng `getAuthTables()` trên chính bản đang cài). Thiếu ràng buộc này
--- thì cùng một tài khoản Google có thể tạo NHIỀU dòng account — hỏng âm thầm, chỉ lộ
--- khi dữ liệu đã bẩn. Review độc lập bắt 2026-09-04.
+-- Unique của Better Auth 1.7.0–1.7.2; migration 084 thay bằng ("providerId", "accountId").
 CREATE UNIQUE INDEX IF NOT EXISTS "account_issuer_accountId_uq" ON auth."account"("issuer", "accountId");
 CREATE INDEX IF NOT EXISTS "verification_identifier_idx"   ON auth."verification"("identifier");
 

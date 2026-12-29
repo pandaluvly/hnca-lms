@@ -7,6 +7,8 @@ vẫn được nghe trọn. Mỗi từ thuộc về đúng một cửa sổ, the
 
 from __future__ import annotations
 
+import contextlib
+import ctypes
 import gc
 import wave
 from collections.abc import Callable
@@ -81,6 +83,14 @@ def _plan_cuts(handle: wave.Wave_read, total: float, window: float, search: floa
     return cuts
 
 
+def _trim_heap() -> None:
+    """Trả vùng heap đã free về cho hệ điều hành; libc không có `malloc_trim` hoặc không mở được thì bỏ qua."""
+    # glibc giữ lại heap đã free. Đo trong container prod (glibc 2.36) với WAV 60 phút: RSS 3185 MB khi nhận dạng xong,
+    # còn 1631 MB sau khi bỏ model, còn 106 MB sau malloc_trim(0).
+    with contextlib.suppress(OSError, AttributeError):
+        ctypes.CDLL(None).malloc_trim(0)
+
+
 class Transcriber:
     """Giữ model trong bộ nhớ giữa các việc của một lượt chạy; `unload()` trả bộ nhớ khi lượt chạy xong."""
 
@@ -141,6 +151,7 @@ class Transcriber:
     def unload(self) -> None:
         self._model = None
         gc.collect()
+        _trim_heap()  # sau gc.collect(): bộ nhớ của model phải được free rồi mới trả được
 
 
 def _to_segment(raw: Any, offset: float, owned: Callable[[float, float], bool]) -> Segment | None:
