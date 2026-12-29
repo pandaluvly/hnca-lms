@@ -52,9 +52,9 @@ const isoDate = z.string().datetime({ offset: true }).transform((value) => new D
 const meetingObjectSchema = z
   .object({
     id: idSchema,
-    uuid: z.unknown(),
-    start_time: z.unknown(),
-    end_time: z.unknown(),
+    uuid: z.unknown().optional(),
+    start_time: z.unknown().optional(),
+    end_time: z.unknown().optional(),
   })
   .passthrough();
 
@@ -74,7 +74,7 @@ const recordingFileSchema = z
   .passthrough();
 
 const envelopeSchema = z.object({
-  payload: z.object({ object: z.record(z.unknown()) }).passthrough(),
+  payload: z.object({ object: z.record(z.string(), z.unknown()) }).passthrough(),
 });
 
 const DISPLAY_NAME_MAX = 200;
@@ -112,7 +112,7 @@ const RECORDING_FILE_TYPES = new Set(["MP4", "M4A", "TRANSCRIPT", "CC"]);
 /** Một dòng của `participant_audio_files`; trường nào sai kiểu thì coi như thiếu, không làm hỏng event. */
 const participantAudioSchema = z.object({ id: idSchema }).passthrough();
 
-function parse<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, value: unknown): T {
+function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const parsed = schema.safeParse(value);
   if (!parsed.success) throw new ZoomPayloadError();
   return parsed.data;

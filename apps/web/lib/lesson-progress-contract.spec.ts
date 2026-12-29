@@ -9,7 +9,7 @@ import { cohortSessionDetailSchema, cohortSessionSchema } from "./schemas.js";
 const specPath = resolve(dirname(fileURLToPath(import.meta.url)), "../../../docs/spec/SPEC-web.md");
 
 function enumValues(schema: z.ZodTypeAny): readonly string[] {
-  const value = schema as z.ZodEnum<[string, ...string[]]>;
+  const value = schema as z.ZodEnum<Record<string, string>>;
   return value.options;
 }
 

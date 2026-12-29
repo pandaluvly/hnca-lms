@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createGhiNhanNopBaiTool, OPEN_ASSIGNMENTS_PATH } from "./nopBai.js";
 import type { BotActorContext } from "../apiClient.js";
 import type { FlexibleSchema } from "ai";
-import type { ZodTypeAny } from "zod";
+import type { ZodType } from "zod";
 
 /**
  * Test cho `createGhiNhanNopBaiTool` (`ghi_nhan_nop_bai`) — VIẾT LẠI HOÀN TOÀN
@@ -20,7 +20,7 @@ type ExecResult<Tool extends { execute?: (...args: never[]) => unknown }> = Excl
 
 // `tool.inputSchema` là `FlexibleSchema` (zod | JSON Schema | lazy); các tool của bot luôn khai zod.
 function parseInput(schema: FlexibleSchema<unknown> | undefined, value: unknown) {
-  return (schema as unknown as ZodTypeAny).parse(value);
+  return (schema as unknown as ZodType<Record<string, unknown>>).parse(value);
 }
 function descriptionOf(tool: { description?: unknown }): string {
   return String(tool.description ?? "");

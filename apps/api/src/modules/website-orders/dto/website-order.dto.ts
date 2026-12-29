@@ -46,7 +46,7 @@ export const websiteOrderBodySchema = z
   .superRefine((body, ctx) => {
     if (body.so_tien_da_thanh_toan !== body.gia_niem_yet - (body.giam_gia ?? 0)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         path: ["so_tien_da_thanh_toan"],
         params: { reason: "amount_mismatch" },
       });
@@ -61,16 +61,25 @@ export interface WebsiteOrderFieldError {
 }
 
 /**
+ * The error codes are part of the contract with the partner site, so they are named here instead of
+ * following Zod's own names. Every `z.literal` failure is `invalid_literal`; every string format
+ * failure (`email`, `datetime`) is `invalid_string`. The other Zod codes are sent as they are.
+ */
+const PARTNER_CODES: Partial<Record<z.core.$ZodIssue["code"], string>> = {
+  invalid_value: "invalid_literal",
+  invalid_format: "invalid_string",
+};
+
+/**
  * Field path + issue code for each Zod issue. Zod messages are dropped on purpose: some of them quote
- * the received value (`invalid_enum_value`, `invalid_literal` variants), and the response must never
- * echo what the partner sent.
+ * the received value, and the response must never echo what the partner sent.
  */
 export function toFieldErrors(error: z.ZodError): WebsiteOrderFieldError[] {
   return error.issues.map((issue) => {
     const reason =
-      issue.code === z.ZodIssueCode.custom && typeof issue.params?.reason === "string"
+      issue.code === "custom" && typeof issue.params?.reason === "string"
         ? issue.params.reason
-        : issue.code;
+        : (PARTNER_CODES[issue.code] ?? issue.code);
     return { field: issue.path.join(".") || "(root)", code: reason };
   });
 }

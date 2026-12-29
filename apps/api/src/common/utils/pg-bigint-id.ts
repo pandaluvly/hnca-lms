@@ -44,7 +44,7 @@ export function positiveIdString(message = "must be a positive integer id") {
  */
 export function positiveBigintId(
   options: { allowJsonNumber?: boolean } = {},
-): z.ZodType<bigint, z.ZodTypeDef, bigint> {
+): z.ZodType<bigint, bigint> {
   const digits = z.string().regex(/^[0-9]+$/, "id must be a decimal digit string");
   const input = options.allowJsonNumber
     ? z.union([
@@ -55,6 +55,6 @@ export function positiveBigintId(
   // Khai cùng kiểu `z.coerce.bigint()` khai (input `bigint`) để `ZodValidationPipe<T>`, vốn đòi
   // input trùng output, nhận schema như trước; giá trị thật vào schema là chuỗi hoặc số JSON.
   return input.pipe(
-    z.coerce.bigint().positive().max(PG_BIGINT_MAX, OUT_OF_RANGE_MESSAGE),
-  ) as unknown as z.ZodType<bigint, z.ZodTypeDef, bigint>;
+    z.coerce.bigint<string>().positive().max(PG_BIGINT_MAX, OUT_OF_RANGE_MESSAGE),
+  ) as unknown as z.ZodType<bigint, bigint>;
 }

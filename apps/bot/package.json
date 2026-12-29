@@ -18,7 +18,7 @@
     "@ai-sdk/anthropic": "^4.0.58",
     "@ai-sdk/openai": "^4.0.71",
     "@ai-sdk/google": "^4.0.76",
-    "zod": "^3.23.8",
+    "zod": "^4.6.7",
     "@hnca/assistant": "workspace:*",
     "@hnca/shared": "workspace:*",
     "dotenv": "^16.4.5"
