@@ -274,6 +274,8 @@ jobs:
       # Qdrant service container của job này — `rag-knowledge-documents.qdrant.integration.spec.ts`
       # tự tạo rồi xoá collection, chạy trước bước CHAOS-QDRANT-01 tạo collection rỗng.
       TEST_QDRANT_URL: http://localhost:6333
+      # Runner 8GB chỉ cho Node khoảng 2GB heap, `tsc` của api cần hơn thế.
+      NODE_OPTIONS: --max-old-space-size=4096
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -440,14 +442,14 @@ jobs:
         run: |
           pnpm --filter @hnca/api load-test:bootstrap &
           echo $! > /tmp/hnca-api-chaos-qdrant.pid
-          for i in $(seq 1 30); do
+          for i in $(seq 1 90); do
             if curl -sf --max-time 3 http://localhost:3099/health/live > /dev/null; then
               echo "hnca-api (load-test bootstrap) lên port 3099 OK."
               break
             fi
             sleep 1
-            if [ "$i" = "30" ]; then
-              echo "CHAOS-QDRANT-01 setup FAIL: hnca-api (load-test bootstrap) không lên trong 30s."
+            if [ "$i" = "90" ]; then
+              echo "CHAOS-QDRANT-01 setup FAIL: hnca-api (load-test bootstrap) không lên trong 90s."
               exit 1
             fi
           done

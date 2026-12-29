@@ -1,13 +1,17 @@
 from __future__ import annotations
 
+import gc
 import tracemalloc
 import wave
+import weakref
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace as NS
 
 import numpy as np
 import pytest
 
+from hnca_stt import asr as asr_module
 from hnca_stt.asr import SAMPLE_RATE, AsrError, Transcriber
 
 FRAME = 160  # 10 ms
@@ -218,6 +222,65 @@ def test_model_is_loaded_once_and_again_after_unload(tmp_path: Path) -> None:
     asr.transcribe(wavs[2])
 
     assert len(loads) == 2
+
+
+def test_unload_trims_the_heap_only_after_the_model_is_dropped_and_collected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    models: list[weakref.ref[FakeModel]] = []
+    trims: list[tuple[int, bool]] = []
+
+    def factory(_d: str, _t: int) -> FakeModel:
+        model = FakeModel()
+        model.cycle = model  # vòng tham chiếu: bỏ tham chiếu chưa đủ, model chỉ chết khi gc.collect() chạy
+        models.append(weakref.ref(model))
+        return model
+
+    class Libc:
+        def malloc_trim(self, pad: int) -> int:
+            trims.append((pad, models[0]() is None))
+            return 1
+
+    monkeypatch.setattr(asr_module.ctypes, "CDLL", lambda _name: Libc())
+    asr = Transcriber("/m", 1, factory)
+    asr.transcribe(write_wav(tmp_path / "a.wav", 1.0))
+
+    gc.disable()  # để chỉ gc.collect() của unload() dọn được vòng tham chiếu
+    try:
+        asr.unload()
+    finally:
+        gc.enable()
+
+    assert trims == [(0, True)]
+
+
+def _libc_without_malloc_trim(_name: str | None) -> object:
+    return object()
+
+
+def _libc_that_cannot_be_opened(_name: str | None) -> object:
+    raise OSError("không mở được libc")
+
+
+@pytest.mark.parametrize(
+    "open_libc",
+    [_libc_without_malloc_trim, _libc_that_cannot_be_opened],
+    ids=["no-malloc_trim", "cdll-oserror"],
+)
+def test_unload_is_silent_where_the_heap_cannot_be_trimmed(
+    monkeypatch: pytest.MonkeyPatch, open_libc: Callable[[str | None], object]
+) -> None:
+    opened: list[str | None] = []
+
+    def cdll(name: str | None) -> object:
+        opened.append(name)
+        return open_libc(name)
+
+    monkeypatch.setattr(asr_module.ctypes, "CDLL", cdll)
+
+    Transcriber("/m", 1, lambda _d, _t: FakeModel()).unload()
+
+    assert opened == [None]
 
 
 def test_any_failure_becomes_asr_error_without_the_original_message(tmp_path: Path) -> None:

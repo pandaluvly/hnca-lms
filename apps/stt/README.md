@@ -21,7 +21,7 @@ python -m hnca_stt --once   # chạy một lượt ngay rồi thoát (thử máy
 ```
 
 Docker: `docker build -f apps/stt/Dockerfile apps/stt`, gắn thư mục model vào `STT_MODEL_DIR`, truyền biến môi trường bên dưới.
-Máy phải cài `ffmpeg` (image đã có). Máy cần ~4 GB RAM trống khi PhoWhisper chạy; model được nhả bộ nhớ khi hết lượt.
+Máy phải cài `ffmpeg` (image đã có). Máy cần ~4 GB RAM trống khi PhoWhisper chạy; hết lượt thì dịch vụ bỏ model rồi trả heap trống về cho hệ điều hành (`malloc_trim`, chỉ có trên glibc).
 
 **Nhận dạng theo cửa sổ.** WAV cả buổi không bao giờ nằm trọn trong RAM: `Transcriber.transcribe` đọc từng cửa sổ khoảng 10 phút
 (`WINDOW_SECONDS`), đổi sang float32 rồi đưa vào model, xong bỏ. Mốc cắt giữa hai cửa sổ rơi vào chỗ lặng nhất trong ±30 giây quanh
