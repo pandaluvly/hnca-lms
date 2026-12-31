@@ -611,8 +611,9 @@ export function AssignmentSection({
     }
   }
 
+  // `>=`: bản thay mang cùng `attempt_no` với bản `superseded` và API xếp nó đứng sau (`attempt_no`, `id` tăng dần).
   const latestSubmission = lichSu.reduce<(typeof lichSu)[number] | null>(
-    (latest, s) => (latest === null || s.attempt_no > latest.attempt_no ? s : latest),
+    (latest, s) => (latest === null || s.attempt_no >= latest.attempt_no ? s : latest),
     null,
   );
   // Lần nộp mới nhất ĐÃ CÓ nhận xét — có thể khác `latestSubmission` khi bản mới hơn đang chờ chấm.

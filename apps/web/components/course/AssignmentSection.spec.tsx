@@ -2390,3 +2390,35 @@ test("§42 gạch 18: nút chính 'Nộp bài' cao 52px (primary theo Figma), kh
     cleanup();
   }
 });
+
+for (const [trangThai, nhan] of [["submitted", "Đang chờ chấm"], ["needs_revision", "Cần nộp lại"], ["passed", "Đạt"]] as const) {
+  test(`nộp lại khi đang chờ chấm: nhãn đầu trang theo bản thay (${trangThai}), không theo bản superseded cùng lượt`, async () => {
+    const { restore } = stubRoutes([
+      {
+        match: (url, method) => method === "GET" && url.startsWith("/v1/me/assignments/501/submissions"),
+        respond: () => ({
+          status: 200,
+          body: {
+            success: true,
+            next_cursor: null,
+            data: [
+              submissionItem({ id: 1, attempt_no: 1, status: "superseded" }),
+              submissionItem({ id: 2, attempt_no: 1, status: trangThai }),
+            ],
+          },
+        }),
+      },
+    ]);
+    try {
+      await act(async () => {
+        renderWithRouter(<AssignmentSection assignment={assignment({ max_attempts: 10 })} timezone={TZ} cohortId={COHORT_ID} compactHistory statusFirst />);
+      });
+      await waitFor(() => assert.ok(screen.getByText("Đã thay bằng bản sau")));
+      const dauTrang = screen.getByTestId("assignment-status").textContent ?? "";
+      assert.ok(dauTrang.startsWith(nhan), dauTrang);
+    } finally {
+      restore();
+      cleanup();
+    }
+  });
+}
