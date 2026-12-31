@@ -4,13 +4,15 @@
  * Thẻ "Khảo sát" trong màn lớp của staff: hàng số (đã nộp / sĩ số, NPS, hài lòng, muốn được liên hệ) kèm nút tải CSV,
  * đếm từng lựa chọn của mọi câu chọn (cả câu 10 tư vấn, câu 12 trích dẫn), hài lòng theo buổi, danh sách bài nộp mở ra
  * xem đủ câu trả lời, người muốn được liên hệ và đồng ý trích dẫn (admin rút được). Bài ẩn danh hiện "Ẩn danh" và không
- * có cột liên hệ/trích dẫn (API không bao giờ nối bài ẩn danh với lựa chọn liên hệ).
+ * có cột liên hệ/trích dẫn (API không bao giờ nối bài ẩn danh với lựa chọn liên hệ). Khoá chưa có khảo sát hiện trạng thái
+ * trống, không phải màn lỗi.
  */
 
 import { useEffect, useRef, useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
-import { ErrorState, LoadingState } from "@/components/ui/states";
-import { getKhaoSatResults, withdrawKhaoSatQuote } from "@/lib/api";
+import { SectionCard } from "@/components/ui/section-card";
+import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
+import { ApiError, getKhaoSatResults, withdrawKhaoSatQuote } from "@/lib/api";
 import { formatShortDate, formatTime } from "@/lib/format";
 import type { KhaoSatResults, StaffCohortSession } from "@/lib/schemas";
 import { laQuanTri } from "@/lib/roles";
@@ -55,6 +57,18 @@ function snapshotLines(snapshot: unknown): string[] {
   return Object.entries(snapshot).flatMap(([question, value]) => typeof value === "string" && value.trim() ? [`Câu ${question}: ${value}`] : []);
 }
 
+/** API trả `404 NOT_FOUND` khi khoá của lớp chưa có khảo sát: đó là trạng thái bình thường, bấm "Thử lại" không đổi được gì. */
+const CHUA_CO_KHAO_SAT = "chua-co-khao-sat";
+
+async function taiKetQua(cohortId: string): Promise<KhaoSatResults | typeof CHUA_CO_KHAO_SAT> {
+  try {
+    return await getKhaoSatResults(cohortId);
+  } catch (error) {
+    if (error instanceof ApiError && error.kind === "not_found" && error.code === "NOT_FOUND") return CHUA_CO_KHAO_SAT;
+    throw error;
+  }
+}
+
 export function SurveyResults({ cohortId, sessions }: { cohortId: string; sessions: StaffCohortSession[] }) {
   const session = useShellSession();
   const root = useRef<HTMLDivElement>(null);
@@ -68,12 +82,19 @@ export function SurveyResults({ cohortId, sessions }: { cohortId: string; sessio
     observer.observe(panel, { attributes: true, attributeFilter: ["hidden"] });
     return () => observer.disconnect();
   }, []);
-  const state = useAsync(`khao-sat-results:${cohortId}:${visible}`, () => visible ? getKhaoSatResults(cohortId) : Promise.resolve(null));
+  const state = useAsync(`khao-sat-results:${cohortId}:${visible}`, () => visible ? taiKetQua(cohortId) : Promise.resolve(null));
   if (!visible) return <div ref={root} />;
   if (state.status === "loading") return <div ref={root}><LoadingState /></div>;
   if (state.status === "error") return <div ref={root}><ErrorState message={state.forbidden ? "Tài khoản này không có quyền xem kết quả khảo sát của lớp." : state.message} onRetry={state.forbidden ? undefined : state.reload} /></div>;
   const result = state.data;
   if (result === null) return <div ref={root} />;
+  if (result === CHUA_CO_KHAO_SAT) return (
+    <div ref={root}>
+      <SectionCard title="Kết quả khảo sát cuối khoá">
+        <EmptyState title="Lớp này chưa có khảo sát" description="Hiện chỉ khoá Cơ bản có khảo sát cuối khoá." />
+      </SectionCard>
+    </div>
+  );
   const questions = result.questions ?? [];
   return (
     <div ref={root}>

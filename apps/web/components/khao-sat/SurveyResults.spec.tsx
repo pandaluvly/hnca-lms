@@ -14,6 +14,12 @@ function stubResults(data: unknown): () => void {
   return () => { globalThis.fetch = original; };
 }
 
+function stubError(status: number, code?: string): () => void {
+  const original = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(JSON.stringify(code === undefined ? {} : { success: false, error: { code, message: "x" } }), { status, headers: { "Content-Type": "application/json" } })) as typeof fetch;
+  return () => { globalThis.fetch = original; };
+}
+
 const emptyResults = { count: 0, nps: null, mean_rating: null, mean_per_session: {}, option_counts: {}, responses: [], contacts: [], quote_consents: [] };
 const sessions = [{ id: 1, session_date: "2026-10-01T12:00:00.000Z", duration_minutes: 120, end_time: "2026-10-01T14:00:00.000Z", status: "completed", is_released: true, lesson: { id: 1, order_index: 1, title: "Nền tảng AI" }, assignment_deadline: null, meeting_provider: null, meeting_url: null, meeting_passcode: null, meeting_recording_id: null, bai_tap_bat_buoc: true, co_bai_tap: false, location: null, staffing: { lead: null, assistant: null, technician: null, missingLead: false, missingAssistant: false } }];
 
@@ -111,3 +117,26 @@ test("hàng số, nút CSV, đếm lựa chọn cả câu 10/12, bài có tên h
     assert.ok(screen.getByText("NPS 8"));
   } finally { restore(); cleanup(); }
 });
+
+test("khoá chưa có khảo sát (404 NOT_FOUND) hiện trạng thái trống, không có Thử lại và nút CSV", async () => {
+  const restore = stubError(404, "NOT_FOUND");
+  try {
+    render(<ShellSessionContext.Provider value={session(["trainer"])}><SurveyResults cohortId="12" sessions={sessions} /></ShellSessionContext.Provider>);
+    await waitFor(() => assert.ok(screen.getByText("Lớp này chưa có khảo sát")));
+    assert.ok(screen.getByRole("heading", { name: "Kết quả khảo sát cuối khoá" }));
+    assert.equal(screen.queryByText("Không tải được dữ liệu") === null, true);
+    assert.equal(screen.queryByRole("button", { name: "Thử lại" }) === null, true);
+    assert.equal(screen.queryByRole("link", { name: "Tải CSV (Excel)" }) === null, true);
+  } finally { restore(); cleanup(); }
+});
+
+for (const [status, code] of [[500, "INTERNAL_SERVER_ERROR"], [404, undefined]] as const) {
+  test(`lỗi thật (${status} ${code ?? "không có mã"}) vẫn hiện màn lỗi kèm Thử lại`, async () => {
+    const restore = stubError(status, code);
+    try {
+      render(<ShellSessionContext.Provider value={session(["trainer"])}><SurveyResults cohortId="12" sessions={sessions} /></ShellSessionContext.Provider>);
+      await waitFor(() => assert.ok(screen.getByRole("button", { name: "Thử lại" })));
+      assert.equal(screen.queryByText("Lớp này chưa có khảo sát") === null, true);
+    } finally { restore(); cleanup(); }
+  });
+}
