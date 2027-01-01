@@ -405,7 +405,7 @@ test("S-01 + S-02: thấy ĐỦ buổi, gồm buổi CHƯA MỞ — vẫn có t�
   }
 });
 
-test("R-39 rỗng → màn RỖNG §6.1, và câu chữ KHÔNG khẳng định lớp tồn tại", async () => {
+test("R-39 rỗng, lớp có thật → màn RỖNG §6.1, KHÔNG màn lỗi", async () => {
   const { restore } = stubNet({
     cohortPages: [{ next_cursor: null, data: [lop("12")] }],
     sessions: [],

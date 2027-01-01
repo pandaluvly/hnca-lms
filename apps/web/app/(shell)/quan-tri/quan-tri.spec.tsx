@@ -874,13 +874,28 @@ test("§5.2 mục 1 ở LỆNH GHI: release trả 401 → về /dang-nhap, KHÔN
   }
 });
 
-test("S-13: admin mở id không có thật → màn RỖNG §6.1, KHÔNG màn lỗi, không khẳng định lớp tồn tại", async () => {
+test("S-13: admin mở id không có thật → báo không tìm thấy lớp + lối về danh sách, KHÔNG màn lỗi, KHÔNG màn lớp", async () => {
   // R-39 trả 200 rỗng cho admin (guard bypass không kiểm lớp tồn tại).
   const { restore } = stubNet({ cohorts: [], sessions: [] });
   try {
     await moChiTiet("999999");
-    await waitFor(() => assert.ok(screen.getByText("Lớp này chưa có buổi học nào")));
+    await waitFor(() => assert.ok(screen.getByText("Không tìm thấy lớp này")));
+    assert.equal(screen.getByRole("link", { name: "Về danh sách lớp" }).getAttribute("href"), "/quan-tri/lop");
     assert.equal(screen.queryAllByText("Không tải được dữ liệu").length, 0);
+    assert.equal(screen.queryAllByText(/^Lớp #/).length, 0);
+    assert.equal(screen.queryAllByText("Lớp này chưa có buổi học nào").length, 0);
+    assert.equal(screen.queryAllByRole("tab").length, 0);
+  } finally {
+    restore();
+  }
+});
+
+test("S-13b: lớp CÓ THẬT chưa xếp buổi → vẫn là màn lớp với câu rỗng về buổi, KHÔNG báo mất lớp", async () => {
+  const { restore } = stubNet({ cohorts: [lop("12")], sessions: [] });
+  try {
+    await moChiTiet("12");
+    await waitFor(() => assert.ok(screen.getByText("Lớp này chưa có buổi học nào")));
+    assert.equal(screen.queryAllByText("Không tìm thấy lớp này").length, 0);
   } finally {
     restore();
   }
