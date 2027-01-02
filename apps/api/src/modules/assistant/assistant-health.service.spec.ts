@@ -4,6 +4,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { AssistantHealthController } from "./assistant-health.controller";
 import {
   AssistantHealthService,
+  LOI_MAX_CHARS,
   MODEL_PROBE_EVERY_MS,
   MODEL_PROBE_RETRY_AFTER_FAILURE_MS,
   UPSTREAM_ERROR_WINDOW_MS,
@@ -116,6 +117,44 @@ describe("AssistantHealthService", () => {
     const report = await t.service.check();
     expect(report).toMatchObject({ assistant_healthy: false, model_ok: false, model_reason: "not_configured", model_checked_at: null });
     expect(t.since).toHaveLength(1);
+  });
+
+  /** Đúng phép cắt của Kuma 2.5 (`server/model/monitor.js`): quá 50 ký tự thì giữ 47 ký tự đầu. */
+  const tinKuma = (report: unknown) => {
+    const data = JSON.stringify(report);
+    return data.length > 50 ? `${data.substring(0, 47)}...` : data;
+  };
+
+  it.each([
+    [403, "Google chặn: xem thanh toán/khoá Gemini"],
+    [401, "Google chặn: xem thanh toán/khoá Gemini"],
+    [404, "Gemini từ chối: xem khoá, tên model"],
+    [429, "Gemini hết hạn mức"],
+    [503, "Gemini sập hoặc quá chậm, chờ Google"],
+  ])("Gemini trả %i hai lần ⇒ tin Telegram của Kuma chứa trọn câu nguyên nhân", async (status, loi) => {
+    const t = setup({ answers: [status, status] });
+    expect((await t.service.check()).loi).toBeNull();
+    t.advance(MODEL_PROBE_RETRY_AFTER_FAILURE_MS);
+    const report = await t.service.check();
+    expect(report.loi).toBe(loi);
+    expect(loi.length).toBeLessThanOrEqual(LOI_MAX_CHARS);
+    expect(tinKuma(report)).toContain(loi);
+  });
+
+  it("chưa cấu hình và nhiều câu hỏi lỗi cũng ra câu đọc được, không bị cắt", async () => {
+    const chua = await setup({ configured: false }).service.check();
+    expect(tinKuma(chua)).toContain("Chưa cấu hình khoá Gemini");
+    const nhieu = await setup({ errors: 99999 }).service.check();
+    expect(tinKuma(nhieu)).toContain("99999 câu hỏi lỗi/30 phút, xem log");
+  });
+
+  it("model hồi lại thì `loi` về null", async () => {
+    const t = setup({ answers: [403, 403, "ok"] });
+    await t.service.check();
+    t.advance(MODEL_PROBE_RETRY_AFTER_FAILURE_MS);
+    await t.service.check();
+    t.advance(MODEL_PROBE_RETRY_AFTER_FAILURE_MS);
+    expect(await t.service.check()).toMatchObject({ loi: null, assistant_healthy: true });
   });
 
   it("nhiều request cùng lúc chỉ tạo một lời gọi thử", async () => {
