@@ -376,7 +376,7 @@ Màn chi tiết gọi **cả ba** (song song), rồi tìm lớp có `id` khớp 
 - R-16 có phân trang ⇒ **đi hết cursor rồi mới kết luận "không thấy lớp"**. Dừng ở trang đầu rồi
   báo không thấy là báo sai cho admin có >20 lớp.
 
-**Cổng vai (mục 0) quyết định trước; sau đó R-16 × R-39 ⇒ bốn tổ hợp kết quả. Thứ tự ưu tiên phải
+**Cổng vai (mục 0) quyết định trước; sau đó R-16 × R-39 ⇒ năm tổ hợp kết quả. Thứ tự ưu tiên phải
 TƯỜNG MINH, không để người code đoán:**
 
 | R-16 (có thấy lớp `:id` không) | R-39 | Màn hiện |
@@ -384,7 +384,8 @@ TƯỜNG MINH, không để người code đoán:**
 | thấy | 200, có buổi | Màn bình thường (§5.2 / §5.3) |
 | thấy | 200, rỗng | **Rỗng §6.1** — "Lớp này chưa có buổi học nào", vẫn hiện tiêu đề lớp lấy từ R-16 |
 | **không thấy** | 403 | **403 §6.2** — nhất quán: không được phân công lớp này |
-| **không thấy** | 200, rỗng | **Rỗng §6.1**, tiêu đề lùi về `Lớp #<id>` (§dưới) |
+| **không thấy** | 200, rỗng | **"Không tìm thấy lớp này"** + link "Về danh sách lớp" (§6.1) |
+| **không thấy** | 200, có buổi | Màn theo R-39, tiêu đề lùi về `Lớp #<id>` (luật 3 dưới) |
 
 **Luật ưu tiên, theo đúng thứ tự:**
 
@@ -410,10 +411,9 @@ TƯỜNG MINH, không để người code đoán:**
 2. **R-39 trả `403`** → màn 403 §6.2, **bất kể** R-16 nói gì. R-39 là cái mang phép kiểm phạm vi
    thật (`CohortResourceGuard`, `audience:"staff"`); R-16 chỉ là nguồn metadata. Lấy R-16 làm căn cứ
    quyền là **tự dựng phép kiểm quyền thứ hai ở client** — đúng thứ §4.2 cấm.
-3. **R-16 không thấy lớp nhưng R-39 trả 200** → **KHÔNG** hiện 403, **KHÔNG** chặn màn. Ca này có
-   thật với admin: R-39 bypass admin không kiểm lớp tồn tại (§6.1), nên admin mở id lạ sẽ rơi vào
-   đây. Hiện màn theo dữ liệu R-39, tiêu đề lùi về `Lớp #<id>`, dòng phụ *"Không đọc được thông tin
-   lớp."*. **Cấm** vẽ tiêu đề rỗng rồi vẫn hiện danh sách buổi bên dưới như không có chuyện gì.
+3. **R-16 không thấy lớp nhưng R-39 trả 200** → **KHÔNG** hiện 403. R-39 rỗng ⇒ mã lớp không có thật:
+   hiện "Không tìm thấy lớp này" (§6.1). R-39 **có buổi** ⇒ **KHÔNG** chặn màn: hiện theo dữ liệu R-39,
+   tiêu đề lùi về `Lớp #<id>`, dòng phụ *"Không đọc được thông tin lớp."*. **Cấm** vẽ tiêu đề rỗng rồi vẫn hiện danh sách buổi bên dưới như không có chuyện gì.
 4. **R-16 lỗi mạng/5xx còn R-39 thành công** (hoặc ngược lại) → màn lỗi §6.3 có `[Thử lại]`. Không
    hiển thị một nửa màn rồi im lặng về nửa còn lại.
 5. **`/v1/me` lỗi mạng/5xx (mọi mã KHÁC 401)** → **màn lỗi §6.3 có `[Thử lại]`**, và **KHÔNG** render
@@ -531,16 +531,17 @@ Kế thừa `SPEC-web-ui §6` — bốn trạng thái, **rỗng và lỗi phải
 > ném 404. Đây là **khác R-03** — R-03 trả `404 COHORT_NOT_FOUND` khi trang đầu rỗng
 > (`SPEC-web-ui §6.3`). Đã đo vì suy từ R-03 sang là đoán, và đoán sai thì vẽ nhầm màn.
 >
-> ⚠️ **Hệ quả chỉ lộ ra khi đọc `CohortResourceGuard`, phải biết trước khi vẽ:** với **admin**, guard
-> trả `true` ngay ở nhánh admin-bypass mà **không** kiểm lớp có tồn tại
-> (`cohort-resource.guard.ts:49-52`). Nên admin mở `/quan-tri/999999` (id không có thật) sẽ nhận
-> **200 mảng rỗng**, tức **cùng một màn** với "lớp có thật nhưng chưa xếp buổi". Admin không phân
-> biệt được hai ca đó.
->
-> Với lát A: **chấp nhận**, vì đây là màn của admin — không có rủi ro rò rỉ oracle như phía học viên
-> (`SPEC-web §8b.2` nguyên tắc 2 nhắm vào học viên dò lớp người khác). Nhưng **cấm** viết câu chữ
-> khẳng định lớp có tồn tại. Câu ở trên đã chọn đúng: nói về *buổi*, không nói về *lớp*.
-> Muốn tách hai ca ⇒ đổi hợp đồng R-39 ⇒ **báo blocker**, không tự chế ở client.
+> ⚠️ Với **admin**, `CohortResourceGuard` trả `true` ngay ở nhánh admin-bypass mà **không** kiểm lớp có
+> tồn tại, nên admin mở `/quan-tri/999999` (id không có thật) cũng nhận **200 mảng rỗng** từ R-39. Màn phân
+> biệt hai ca bằng R-16: R-16 trả mọi lớp cho admin và client đi hết cursor, nên R-16 tải xong mà không có lớp
+> thì mã lớp không có thật.
+
+**R-16 không thấy lớp và R-39 rỗng** — mã lớp không có thật:
+```
+   Không tìm thấy lớp này
+   Anh/chị kiểm tra lại đường dẫn, hoặc chọn lớp trong danh sách.
+   [Về danh sách lớp]
+```
 
 ### 6.2. 403 — có phiên, sai vai
 
@@ -585,7 +586,7 @@ Theo đúng `SPEC-web-ui §6.3`: 401 → về `/dang-nhap` kèm câu "Phiên đ�
 | S-10 | Lớp nhiều hơn `limit` buổi → hiện **đủ**, không mất buổi ở trang sau | Tạo lớp test > 20 buổi |
 | S-11 | Server trả `next_cursor` lặp lại → dừng và báo lỗi, **không** lặp vô hạn | Mock cursor A→B→A |
 | S-12 | Dòng "Tự mở lúc..." khớp `session_date − SESSION_RELEASE_LEAD_MINUTES` | Đổi hằng số trong `@hnca/shared` ⇒ dòng chữ phải đổi theo |
-| S-13 | Admin mở `/quan-tri/999999` (id không có thật) → màn rỗng §6.1, **không** màn lỗi, không câu nào khẳng định lớp tồn tại | Đo được vì R-39 trả 200 rỗng cho admin (§6.1) |
+| S-13 | Admin mở `/quan-tri/999999` (id không có thật) → "Không tìm thấy lớp này" + link về danh sách lớp, **không** màn lỗi; lớp có thật chưa xếp buổi vẫn là màn rỗng §6.1 | Đo được vì R-39 trả 200 rỗng cho admin (§6.1) |
 | S-14 | Admin **không có** role `student` đăng nhập → `/` đưa thẳng tới `/quan-tri`, **không** dừng ở màn 403 | Đây là ngõ cụt hôm nay (§4.1). Đo bằng đúng tài khoản không có enrollment |
 | S-15 | `trainer` không có role `student` đăng nhập → `/` đưa tới `/giang-vien` | |
 | S-16 | Tài khoản chỉ có role `student` → `/` **giữ nguyên** hành vi cũ, không đổi một bước nào | Chống hồi quy màn học viên đang chạy prod |
@@ -604,7 +605,7 @@ Theo đúng `SPEC-web-ui §6.3`: 401 → về `/dang-nhap` kèm câu "Phiên đ�
 | S-26 | Tài khoản staff **có** role `student` mở lớp mình **không** có enrollment → rơi vào nhánh rỗng/"không tìm thấy lớp", **liên kết staff trên header vẫn còn** | Canh đúng 2 chỗ `AppHeader` hay bị sót (§4.1c dòng 92 và 48) |
 | S-27 | R-39 trả **403** trong khi R-16 **có** thấy lớp → hiện màn 403, không hiện màn bình thường | Luật ưu tiên §5.2 mục 2 |
 | S-29 | **`trainer` ĐÃ ĐƯỢC GÁN lớp X** mở `/quan-tri/X` → **403 §6.2**, **không** thấy nút [Mở buổi ngay] | Ca hiểm nhất: R-16 **và** R-39 đều trả 200, chỉ cổng vai §5.2 mục 0 chặn được. S-03 (trainer mở `/quan-tri` gốc) **vẫn xanh** dù thiếu cổng này — phải đo riêng ca deep-link vào lớp mình có quyền xem |
-| S-28 | R-16 **không** thấy lớp nhưng R-39 trả 200 (ca admin, id lạ) → hiện màn theo R-39, tiêu đề lùi `Lớp #<id>`, **không** hiện 403 | Luật ưu tiên §5.2 mục 3 |
+| S-28 | R-16 **không** thấy lớp nhưng R-39 trả 200 **có buổi** → hiện màn theo R-39, tiêu đề lùi `Lớp #<id>`, **không** hiện 403 | Luật ưu tiên §5.2 mục 3 |
 | S-30 | `/v1/me` trả **5xx** (hoặc mất mạng) khi mở `/quan-tri/[id]` → **màn lỗi §6.3 có `[Thử lại]`**, **không** phải màn 403, và **không** render nút [Mở buổi ngay] | Luật ưu tiên §5.2 mục 5. Phải chụp cả hai: màn này và màn S-03 (403 thật) — **phân biệt được** thì mới tính. Mock `/v1/me` trả 500 trong khi R-16/R-39 vẫn 200 |
 
 ### 7.1. Mutation bắt buộc — test xanh không chứng minh gì

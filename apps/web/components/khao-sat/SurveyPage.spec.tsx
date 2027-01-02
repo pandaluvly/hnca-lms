@@ -47,6 +47,29 @@ test("403 FORBIDDEN không phải SURVEY_NOT_OPEN hiển thị ForbiddenState", 
   } finally { restore(); cleanup(); }
 });
 
+test("404 NOT_FOUND (khoá không có khảo sát) → nói rõ chưa có khảo sát, không phải màn lỗi", async () => {
+  const restore = stubFetch({ success: false, error: { code: "NOT_FOUND", message: "Không có khảo sát.", details: null, correlation_id: "no-survey-404" } }, 404);
+  try {
+    await act(async () => { renderWithRouter(<KhaoSatPage params={Promise.resolve({ cohortId: "12" })} />); });
+    await waitFor(() => assert.ok(screen.getByRole("heading", { level: 2, name: "Lớp này chưa có khảo sát" })));
+    assert.ok(screen.getByRole("heading", { level: 1, name: "Góp ý cuối khoá" }));
+    assert.ok(screen.getByText("Hiện chỉ khoá Cơ bản có khảo sát cuối khoá."));
+    assert.equal(screen.getByRole("link", { name: "Về lớp" }).getAttribute("href"), "/lop-cua-toi/12");
+    assert.equal(screen.queryAllByRole("button", { name: "Thử lại" }).length, 0);
+    assert.equal(screen.queryAllByRole("button", { name: "Gửi góp ý" }).length, 0);
+    assert.equal(screen.queryAllByText("Khảo sát chưa mở").length, 0);
+  } finally { restore(); cleanup(); }
+});
+
+test("404 không phải NOT_FOUND của khảo sát vẫn là màn lỗi có Thử lại", async () => {
+  const restore = stubFetch({ message: "Cannot GET" }, 404);
+  try {
+    await act(async () => { renderWithRouter(<KhaoSatPage params={Promise.resolve({ cohortId: "12" })} />); });
+    await waitFor(() => assert.ok(screen.getByRole("button", { name: "Thử lại" })));
+    assert.equal(screen.queryAllByText("Lớp này chưa có khảo sát").length, 0);
+  } finally { restore(); cleanup(); }
+});
+
 test("đã gửi dùng đúng thank-you text từ DB", async () => {
   const restore = stubFetch(apiSurvey({ open: true, submitted: true, thank_you: "Cảm ơn anh/chị từ dữ liệu." }));
   try {

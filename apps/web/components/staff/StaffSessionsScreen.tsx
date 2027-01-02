@@ -185,11 +185,27 @@ export function StaffSessionsScreen({
 
   const { cohort, sessions } = state.data;
 
-  // Mục 3: R-16 không thấy lớp nhưng R-39 trả 200 ⇒ KHÔNG hiện 403, KHÔNG chặn
-  // màn. Ca này có THẬT với admin: `CohortResourceGuard` bypass admin mà không
-  // kiểm lớp tồn tại, nên admin mở id lạ rơi vào đây. Tiêu đề lùi về `Lớp #<id>`
-  // kèm dòng phụ — CẤM vẽ tiêu đề rỗng rồi vẫn hiện danh sách buổi bên dưới như
-  // không có chuyện gì. S-28.
+  // R-16 tải xong mà không có lớp, R-39 cũng không có buổi nào ⇒ mã lớp không có thật. Admin rơi vào đây vì
+  // `CohortResourceGuard` bypass admin mà không kiểm lớp tồn tại. S-13.
+  if (cohort === null && sessions.length === 0)
+    return (
+      <ReadyMain className={`${KHUNG_HEP} flex flex-col gap-5 py-4 pb-10`}>
+        <Card className="p-5">
+          <EmptyState
+            title="Không tìm thấy lớp này"
+            description="Anh/chị kiểm tra lại đường dẫn, hoặc chọn lớp trong danh sách."
+            action={
+              <Link href={backHref ?? basePath} className="kieu-label inline-flex min-h-11 min-w-11 items-center justify-center text-primary underline">
+                Về danh sách lớp
+              </Link>
+            }
+          />
+        </Card>
+      </ReadyMain>
+    );
+
+  // Mục 3: R-16 không thấy lớp nhưng R-39 CÓ buổi ⇒ KHÔNG hiện 403, KHÔNG chặn màn. Tiêu đề lùi về `Lớp #<id>`
+  // kèm dòng phụ — CẤM vẽ tiêu đề rỗng rồi vẫn hiện danh sách buổi bên dưới như không có chuyện gì. S-28.
 
   // Giờ hiển thị theo `timezone` CỦA LỚP, không theo giờ máy người xem (S-19):
   // admin ngồi múi khác mà đọc "20:00" theo giờ máy mình là mở buổi nhầm giờ.
@@ -220,12 +236,7 @@ export function StaffSessionsScreen({
 
   let danhSachBuoi: ReactNode;
   if (sessionsForDisplay.length === 0) {
-    // §6.1 — RỖNG THẬT. R-39 trả 200 mảng rỗng (KHÁC R-03, vốn trả 404).
-    //
-    // ⚠️ Câu chữ nói về BUỔI, không nói về LỚP, có chủ đích: với admin,
-    // guard bypass mà không kiểm lớp tồn tại, nên "lớp không có thật" và
-    // "lớp có thật nhưng chưa xếp buổi" cho ra CÙNG một màn. Khẳng định
-    // lớp tồn tại ở đây là nói một điều ta không biết. S-13.
+    // §6.1 — RỖNG THẬT: lớp có thật nhưng chưa xếp buổi. R-39 trả 200 mảng rỗng (KHÁC R-03, vốn trả 404).
     danhSachBuoi = (
       <SectionCard title={selfPaced ? "Bài học" : "Buổi học"}>
         <EmptyState

@@ -37,7 +37,9 @@ export default function KhaoSatPage({ params }: { params: Promise<{ cohortId: st
   return (
     <ReadyMain className={`${MAIN} flex flex-col gap-5 pb-10`}>
       <PageHeader back={{ href: `/lop-cua-toi/${id}`, label: "Về lớp" }} title="Góp ý cuối khoá" />
-      {survey.kind === "not-open" || !survey.data.open ? (
+      {survey.kind === "no-survey" ? (
+        <NoSurvey cohortId={id} />
+      ) : survey.kind === "not-open" || !survey.data.open ? (
         <NotOpen cohortId={id} />
       ) : survey.data.submitted ? (
         <ThankYou text={survey.data.thank_you} cohortId={id} />
@@ -53,11 +55,13 @@ export default function KhaoSatPage({ params }: { params: Promise<{ cohortId: st
   );
 }
 
-async function loadSurvey(cohortId: number): Promise<{ kind: "survey"; data: Awaited<ReturnType<typeof getKhaoSat>> } | { kind: "not-open" }> {
+async function loadSurvey(cohortId: number): Promise<{ kind: "survey"; data: Awaited<ReturnType<typeof getKhaoSat>> } | { kind: "not-open" } | { kind: "no-survey" }> {
   try {
     return { kind: "survey", data: await getKhaoSat(cohortId) };
   } catch (error) {
     if (error instanceof ApiError && error.status === 403 && error.code === "SURVEY_NOT_OPEN") return { kind: "not-open" };
+    // API trả `404 NOT_FOUND` khi khoá của lớp không có khảo sát: bấm "Thử lại" không đổi được gì.
+    if (error instanceof ApiError && error.kind === "not_found" && error.code === "NOT_FOUND") return { kind: "no-survey" };
     throw error;
   }
 }
@@ -66,6 +70,15 @@ function NotOpen({ cohortId }: { cohortId: number }) {
   return (
     <SectionCard title="Khảo sát chưa mở">
       <p className="kieu-body-admin leading-relaxed text-muted-foreground">Khảo sát sẽ mở sau khi buổi học cuối kết thúc. Anh/chị có thể quay lại lớp để xem lịch học.</p>
+      <Link href={`/lop-cua-toi/${cohortId}`} className="kieu-label mt-3 inline-flex min-h-11 items-center text-primary underline">Về lớp</Link>
+    </SectionCard>
+  );
+}
+
+function NoSurvey({ cohortId }: { cohortId: number }) {
+  return (
+    <SectionCard title="Lớp này chưa có khảo sát">
+      <p className="kieu-body-admin leading-relaxed text-muted-foreground">Hiện chỉ khoá Cơ bản có khảo sát cuối khoá.</p>
       <Link href={`/lop-cua-toi/${cohortId}`} className="kieu-label mt-3 inline-flex min-h-11 items-center text-primary underline">Về lớp</Link>
     </SectionCard>
   );
