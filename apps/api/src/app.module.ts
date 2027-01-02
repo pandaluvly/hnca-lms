@@ -7,7 +7,7 @@ import { HncaExceptionFilter } from "./common/filters/hnca-exception.filter";
 import { IdempotencyModule } from "./common/idempotency/idempotency.module";
 import { CorrelationIdInterceptor } from "./common/interceptors/correlation-id.interceptor";
 import { IdempotencyPreReservationInterceptor } from "./common/interceptors/idempotency-pre-reservation.interceptor";
-import { CorrelationIdMiddleware } from "./common/middleware/correlation-id.middleware";
+import { applyHttpMiddleware } from "./configure-http-app";
 import { AssistantModule } from "./modules/assistant/assistant.module";
 import { AuditModule } from "./modules/audit/audit.module";
 import { AuthModule } from "./modules/auth/auth.module";
@@ -122,6 +122,6 @@ export const HNCA_APP_OPTIONS = { rawBody: true } as const satisfies NestApplica
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(CorrelationIdMiddleware).forRoutes("*");
+    applyHttpMiddleware(consumer);
   }
 }

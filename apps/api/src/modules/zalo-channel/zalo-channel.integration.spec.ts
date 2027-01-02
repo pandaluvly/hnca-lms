@@ -435,7 +435,7 @@ describe("Zalo channel through AppModule", () => {
       .useValue({ embedQuery: jest.fn().mockResolvedValue([0]) })
       .compile();
     app = moduleRef.createNestApplication();
-    app.setGlobalPrefix("v1", { exclude: ["health", "health/(.*)"] });
+    app.setGlobalPrefix("v1", { exclude: ["health", "health/{*path}"] });
     await app.init();
     await app.listen(0);
     const address = app.getHttpServer().address();

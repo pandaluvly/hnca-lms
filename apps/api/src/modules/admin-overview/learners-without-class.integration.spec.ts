@@ -121,7 +121,7 @@ describe("GET /v1/admin/learners-without-class — HTTP + PostgreSQL thật", ()
     const moduleRef = await Test.createTestingModule({ imports: [LearnersWithoutClassHarnessModule] }).compile();
     app = moduleRef.createNestApplication();
     app.useGlobalFilters(new HncaExceptionFilter());
-    app.setGlobalPrefix("v1", { exclude: ["health", "health/(.*)"] });
+    app.setGlobalPrefix("v1", { exclude: ["health", "health/{*path}"] });
     await app.init();
     await app.listen(0);
     const address = app.getHttpServer().address();

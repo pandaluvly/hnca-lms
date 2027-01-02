@@ -158,7 +158,7 @@ nhập hay chưa" là **cookie `__Host-` do trình duyệt giữ**, và cách du
 `/v1/*`, `/api/auth/*`, `/health*` → `hnca-api`. Còn lại → `apps/web`.
 
 Ba path prefix trên là **toàn bộ** bề mặt của api trên origin này, đo từ
-`apps/api/src/main.ts:36-37` (`setGlobalPrefix("v1", { exclude: ["health", "health/(.*)"] })`)
+`apps/api/src/configure-http-app.ts` (`setGlobalPrefix("v1", { exclude: ["health", "health/{*path}", "mcp"] })`)
 và `BETTER_AUTH_BASE_PATH = "/api/auth"` (`main.ts:20`) — không phải ước lượng.
 
 ### Quan hệ với `DR-auth-one-origin.md` §7 — phải hoà giải, không được để hai bản nói ngược

@@ -61,7 +61,7 @@ describe("GET /health/ready through AppModule with agy configured", () => {
     const { AppModule } = await import("../../app.module.js");
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
-    app.setGlobalPrefix("v1", { exclude: ["health", "health/(.*)"] });
+    app.setGlobalPrefix("v1", { exclude: ["health", "health/{*path}"] });
     await app.init();
     await app.listen(0);
     const address = app.getHttpServer().address();

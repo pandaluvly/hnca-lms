@@ -154,7 +154,7 @@ describe("POST /v1/enrollments/:id/suspend|reactivate (T4 remediation) — HTTP 
     app = moduleRef.createNestApplication();
     app.useGlobalFilters(new HncaExceptionFilter());
     // Khớp `main.ts` thật — `/v1` prefix.
-    app.setGlobalPrefix("v1", { exclude: ["health", "health/(.*)"] });
+    app.setGlobalPrefix("v1", { exclude: ["health", "health/{*path}"] });
     await app.init();
     await app.listen(0);
     const address = app.getHttpServer().address();

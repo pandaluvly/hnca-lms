@@ -69,7 +69,7 @@ async function bootstrap(): Promise<void> {
   //
   // Nói CHÍNH XÁC: hook vòng đời vẫn chạy nếu ai đó gọi `app.close()` bằng tay
   // (test trong repo đang làm vậy). `enableShutdownHooks()` KHÔNG gọi `close()`
-  // — đo trên `@nestjs/core@10.4.22` (`nest-application-context.js:187-214`),
+  // — đo trên `@nestjs/core@11.2.16` (`nest-application-context.js:190-225`),
   // nó đăng ký listener cho cả 11 `ShutdownSignal` (SIGHUP/SIGINT/SIGQUIT/SIGILL/SIGTRAP/SIGABRT/SIGBUS/SIGFPE/SIGSEGV/SIGUSR2/SIGTERM)
   // rồi tự chạy lại chuỗi
   // `callDestroyHook → callBeforeShutdownHook → dispose → callShutdownHook` và
@@ -86,7 +86,7 @@ async function bootstrap(): Promise<void> {
   //
   // CẢ HAI đều ở `onApplicationShutdown`, KHÔNG phải `onModuleDestroy`: Nest
   // chạy `onModuleDestroy` TRƯỚC khi đóng HTTP server
-  // (`nest-application-context.js:118-125`), nên ngắt DB ở đó là ngắt trong
+  // (`nest-application-context.js:119-126`), nên ngắt DB ở đó là ngắt trong
   // lúc còn đang phục vụ request. Và cả hai đều NUỐT lỗi, vì Nest dừng cả
   // chuỗi hook khi một hook reject — hook đầu ném là hook sau không chạy.
   //

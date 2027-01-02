@@ -184,7 +184,7 @@ describe("Tài liệu Bé Thông — quản trị tải lên (PostgreSQL + guard
     const moduleRef = await Test.createTestingModule({ imports: [KnowledgeDocumentsHttpHarnessModule] }).compile();
     app = moduleRef.createNestApplication();
     app.useGlobalFilters(new HncaExceptionFilter());
-    app.setGlobalPrefix("v1", { exclude: ["health", "health/(.*)"] });
+    app.setGlobalPrefix("v1", { exclude: ["health", "health/{*path}"] });
     await app.init(); await app.listen(0);
     const address = app.getHttpServer().address();
     baseUrl = `http://127.0.0.1:${typeof address === "object" && address ? address.port : address}`;

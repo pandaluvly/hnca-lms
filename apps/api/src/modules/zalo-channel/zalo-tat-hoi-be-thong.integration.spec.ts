@@ -95,7 +95,7 @@ describe("Lớp tắt hỏi Bé Thông — route Zalo qua AppModule, Postgres th
       .useValue({ $context: Promise.resolve({ authCookies: { sessionToken: { name: COOKIE_NAME } } }) })
       .compile();
     app = moduleRef.createNestApplication();
-    app.setGlobalPrefix("v1", { exclude: ["health", "health/(.*)"] });
+    app.setGlobalPrefix("v1", { exclude: ["health", "health/{*path}"] });
     await app.init();
     await app.listen(0);
     const address = app.getHttpServer().address();
