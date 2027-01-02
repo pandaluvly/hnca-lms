@@ -84,7 +84,7 @@ describe("R-18/R-19 staff submissions — PostgreSQL HTTP integration", () => {
     const moduleRef = await Test.createTestingModule({ imports: [StaffSubmissionsHttpHarnessModule] }).compile();
     app = moduleRef.createNestApplication();
     app.useGlobalFilters(new HncaExceptionFilter());
-    app.setGlobalPrefix("v1", { exclude: ["health", "health/(.*)"] });
+    app.setGlobalPrefix("v1", { exclude: ["health", "health/{*path}"] });
     await app.init(); await app.listen(0);
     const address = app.getHttpServer().address();
     baseUrl = `http://127.0.0.1:${typeof address === "object" && address ? address.port : address}`;

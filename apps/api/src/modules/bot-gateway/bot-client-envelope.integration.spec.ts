@@ -62,7 +62,7 @@ describeIfEnabled("Bot Gateway — integration thật qua envelope apiClient.ts 
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
-    app.setGlobalPrefix("v1", { exclude: ["health", "health/(.*)"] });
+    app.setGlobalPrefix("v1", { exclude: ["health", "health/{*path}"] });
     await app.init();
     await app.listen(0);
     const address = app.getHttpServer().address();

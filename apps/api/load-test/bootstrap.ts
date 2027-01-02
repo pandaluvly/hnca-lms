@@ -4,6 +4,7 @@ import { ConfigService } from "@nestjs/config";
 import { Test } from "@nestjs/testing";
 import { AppModule } from "../src/app.module";
 import type { EnvConfig } from "../src/common/config/env.schema";
+import { configureHttpApp } from "../src/configure-http-app";
 import { EMBEDDING_CLIENT } from "../src/modules/rag/rag.types";
 import { FakeEmbeddingClient } from "./fake-embedding.client";
 
@@ -81,10 +82,7 @@ async function bootstrap(): Promise<void> {
     logger: ["log", "warn", "error"],
   });
 
-  // Khớp nguyên main.ts thật — /health/* nằm ngoài prefix /v1.
-  app.setGlobalPrefix("v1", {
-    exclude: ["health", "health/(.*)"],
-  });
+  configureHttpApp(app);
 
   const config = app.get(ConfigService<EnvConfig, true>);
   const port = config.get("PORT", { infer: true });

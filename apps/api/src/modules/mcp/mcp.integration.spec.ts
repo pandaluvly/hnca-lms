@@ -242,7 +242,7 @@ beforeAll(async () => {
 
   app = moduleRef.createNestApplication();
   app.useGlobalFilters(new HncaExceptionFilter());
-  app.setGlobalPrefix("v1", { exclude: ["health", "health/(.*)", MCP_RESOURCE_PATH] });
+  app.setGlobalPrefix("v1", { exclude: ["health", "health/{*path}", MCP_RESOURCE_PATH] });
   auth = app.get<HncaAuth>(HNCA_AUTH);
   const express = app.getHttpAdapter().getInstance() as Express;
   app.use(BETTER_AUTH_BASE_PATH, toNodeHandler(auth));

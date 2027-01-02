@@ -2,7 +2,7 @@ import { Controller, Get, Logger, ServiceUnavailableException } from "@nestjs/co
 import { AssistantHealthService, type AssistantHealthReport } from "./assistant-health.service";
 
 /**
- * `GET /health/assistant` (ngoài tiền tố `/v1`, cùng nhóm `health/(.*)` ở `configure-http-app.ts`).
+ * `GET /health/assistant` (ngoài tiền tố `/v1`, cùng nhóm `health/{*path}` ở `configure-http-app.ts`).
  *
  * Bé Thông hỏng vẫn trả HTTP 200 với `assistant_healthy: false`, vì API vẫn phục vụ bình thường;
  * Kuma phát hiện bằng keyword `"assistant_healthy":true`, cùng cách `GET /health/outbox`. Chỉ trả

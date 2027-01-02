@@ -51,8 +51,8 @@ export class PrismaService
    * `onApplicationShutdown`, **KHÔNG** `onModuleDestroy` — và đây là điểm mấu chốt, không phải
    * đổi tên cho vui.
    *
-   * Đo trên chính mã nguồn `@nestjs/core@10.4.22`
-   * (`nest-application-context.js:118-125`), `app.close()` chạy theo đúng thứ tự:
+   * Đo trên chính mã nguồn `@nestjs/core@11.2.16`
+   * (`nest-application-context.js:119-126`), `app.close()` chạy theo đúng thứ tự:
    *
    *     callDestroyHook()  →  callBeforeShutdownHook()  →  dispose()  →  callShutdownHook()
    *     └ onModuleDestroy                                 └ ĐÓNG HTTP SERVER   └ onApplicationShutdown
@@ -71,9 +71,9 @@ export class PrismaService
    *   đang chứng minh điều đó. KHÔNG phải "luôn": Nest chạy chuỗi hook TUẦN TỰ và dừng ngay
    *   khi một hook reject, nên hook sau một hook ném thì không chạy (đúng lý do cả hai hook ở
    *   đây đều nuốt lỗi).
-   * - `enableShutdownHooks()` KHÔNG gọi `close()`. Đo trên `@nestjs/core@10.4.22`
-   *   (`nest-application-context.js:187-214`): nó đăng ký listener cho toàn bộ `ShutdownSignal`
-   *   (enum 10.4.22 có ĐÚNG 11: SIGHUP/SIGINT/SIGQUIT/SIGILL/SIGTRAP/SIGABRT/SIGBUS/SIGFPE/SIGSEGV/SIGUSR2/SIGTERM — KHÔNG có SIGBREAK), và listener tự chạy lại đúng chuỗi
+   * - `enableShutdownHooks()` KHÔNG gọi `close()`. Đo trên `@nestjs/core@11.2.16`
+   *   (`nest-application-context.js:190-225`): nó đăng ký listener cho toàn bộ `ShutdownSignal`
+   *   (enum 11.2.16 có ĐÚNG 11: SIGHUP/SIGINT/SIGQUIT/SIGILL/SIGTRAP/SIGABRT/SIGBUS/SIGFPE/SIGSEGV/SIGUSR2/SIGTERM — KHÔNG có SIGBREAK), và listener tự chạy lại đúng chuỗi
    *   `callDestroyHook → callBeforeShutdownHook → dispose → callShutdownHook` rồi **phát lại
    *   signal** cho process.
    * - Trên production KHÔNG có ai gọi `close()` bằng tay, còn Coolify gửi SIGTERM mỗi lần
@@ -88,9 +88,8 @@ export class PrismaService
     // đúng lý lẽ đó bên kia (review độc lập vòng 2 bắt).
     //
     // Nest chạy shutdown hook TUẦN TỰ theo module và DỪNG CẢ CHUỖI khi một hook reject.
-    // `PrismaModule` chạy trước `AuthModule`, nên một `$disconnect()` lỗi sẽ khiến
-    // `AuthPoolLifecycle` KHÔNG BAO GIỜ được gọi ⇒ pool Better Auth không đóng ⇒ tiến trình treo
-    // tới lúc bị SIGKILL. Tức là hook này ném thì nó phá đúng cái mục tiêu của cả thay đổi này.
+    // Hook này ném là mọi hook xếp sau nó KHÔNG được gọi ⇒ tài nguyên của chúng không đóng ⇒ tiến
+    // trình treo tới lúc bị SIGKILL. Tức là nó phá đúng cái mục tiêu của cả thay đổi này.
     try {
       await this.$disconnect();
       this.logger.log(`Prisma disconnected (graceful shutdown, signal=${signal ?? "none"}).`);
@@ -111,7 +110,7 @@ export class PrismaService
       );
       captureException(err, { logId, source: "prisma-shutdown" });
       // `captureException` chỉ XẾP HÀNG event. Nest phát lại signal ngay sau chuỗi hook
-      // (`nest-application-context.js:203`), tiến trình thoát, và event chưa gửi thì MẤT — tức
+      // (`nest-application-context.js:213`), tiến trình thoát, và event chưa gửi thì MẤT — tức
       // câu "chi tiết đi GlitchTip" thành lời hứa suông (review độc lập vòng 6 bắt). `flushSentry`
       // có sẵn trần 2s và tự nuốt lỗi, nên chờ ở đây không làm treo việc tắt máy.
       await flushSentry();

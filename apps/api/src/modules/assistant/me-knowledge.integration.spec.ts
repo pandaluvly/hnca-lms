@@ -146,7 +146,7 @@ describe("me/knowledge — tìm và đọc kho kiến thức (PostgreSQL + guard
     const moduleRef = await Test.createTestingModule({ imports: [MeKnowledgeHarnessModule] }).compile();
     app = moduleRef.createNestApplication();
     app.useGlobalFilters(new HncaExceptionFilter());
-    app.setGlobalPrefix("v1", { exclude: ["health", "health/(.*)"] });
+    app.setGlobalPrefix("v1", { exclude: ["health", "health/{*path}"] });
     await app.init();
     await app.listen(0);
     const address = app.getHttpServer().address();

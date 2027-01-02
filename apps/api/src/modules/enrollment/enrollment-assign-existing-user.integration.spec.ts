@@ -194,7 +194,7 @@ describe("POST /v1/cohorts/:cohortId/enrollments/existing-user — HTTP + Postgr
     const moduleRef = await Test.createTestingModule({ imports: [AssignExistingUserHarnessModule] }).compile();
     app = moduleRef.createNestApplication();
     app.useGlobalFilters(new HncaExceptionFilter());
-    app.setGlobalPrefix("v1", { exclude: ["health", "health/(.*)"] });
+    app.setGlobalPrefix("v1", { exclude: ["health", "health/{*path}"] });
     await app.init();
     await app.listen(0);
     const address = app.getHttpServer().address();

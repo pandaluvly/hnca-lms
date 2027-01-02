@@ -193,7 +193,7 @@ describe("/v1/admin/website-orders through AppModule (real PostgreSQL)", () => {
       .useValue(sessionVerifier)
       .compile();
     app = moduleRef.createNestApplication(HNCA_APP_OPTIONS);
-    app.setGlobalPrefix("v1", { exclude: ["health", "health/(.*)"] });
+    app.setGlobalPrefix("v1", { exclude: ["health", "health/{*path}"] });
     await app.init();
     await app.listen(0);
     const address = app.getHttpServer().address();

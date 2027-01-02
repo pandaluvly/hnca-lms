@@ -6,7 +6,7 @@ import { PrismaService } from "./prisma.service";
  * THỨ TỰ VÒNG ĐỜI của việc ngắt Prisma — chốt 2026-09-07 sau review độc lập.
  *
  * Vì sao đây là test đáng có nhất trong cụm graceful shutdown: đo trên chính mã nguồn
- * `@nestjs/core@10.4.22` (`nest-application-context.js:118-125`), `app.close()` chạy
+ * `@nestjs/core@11.2.16` (`nest-application-context.js:119-126`), `app.close()` chạy
  *
  *     callDestroyHook() → callBeforeShutdownHook() → dispose() → callShutdownHook()
  *     └ onModuleDestroy                              └ ĐÓNG HTTP SERVER  └ onApplicationShutdown
@@ -30,10 +30,9 @@ describe("PrismaService — ngắt kết nối SAU khi HTTP server đóng", () =
   });
 
   it("`$disconnect()` ném ⇒ hook KHÔNG ném ra ngoài — hook sau nó vẫn được chạy", async () => {
-    // Nest chạy shutdown hook TUẦN TỰ và DỪNG CẢ CHUỖI khi một hook reject. `PrismaModule` chạy
-    // trước `AuthModule`, nên `$disconnect()` ném sẽ khiến `AuthPoolLifecycle` không bao giờ được
-    // gọi ⇒ pool Better Auth không đóng ⇒ tiến trình treo tới lúc bị SIGKILL. Tức hook này ném là
-    // nó phá đúng mục tiêu của cả thay đổi (review độc lập vòng 2 bắt).
+    // Nest chạy shutdown hook TUẦN TỰ theo module và DỪNG CẢ CHUỖI khi một hook reject, nên hook
+    // này ném là mọi hook xếp sau nó không được gọi: tài nguyên không đóng, tiến trình treo tới
+    // lúc bị SIGKILL.
     const warn = jest.fn();
     const boom = new Error("mất kết nối");
     const service = Object.create(PrismaService.prototype) as PrismaService &

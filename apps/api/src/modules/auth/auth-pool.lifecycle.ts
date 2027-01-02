@@ -17,9 +17,9 @@ import { HNCA_AUTH_POOL } from "./auth.tokens";
  *   đang chứng minh điều đó. KHÔNG phải "luôn": Nest chạy chuỗi hook TUẦN TỰ và dừng ngay khi
  *   một hook reject, nên hook sau một hook ném thì không chạy (đúng lý do cả hai hook ở đây
  *   đều nuốt lỗi).
- * - `enableShutdownHooks()` KHÔNG gọi `close()`. Đo trên `@nestjs/core@10.4.22`
- *   (`nest-application-context.js:187-214`): nó đăng ký listener cho toàn bộ `ShutdownSignal`
- *   (enum 10.4.22 có ĐÚNG 11: SIGHUP/SIGINT/SIGQUIT/SIGILL/SIGTRAP/SIGABRT/SIGBUS/SIGFPE/SIGSEGV/SIGUSR2/SIGTERM — KHÔNG có SIGBREAK), và listener tự chạy lại đúng chuỗi
+ * - `enableShutdownHooks()` KHÔNG gọi `close()`. Đo trên `@nestjs/core@11.2.16`
+ *   (`nest-application-context.js:190-225`): nó đăng ký listener cho toàn bộ `ShutdownSignal`
+ *   (enum 11.2.16 có ĐÚNG 11: SIGHUP/SIGINT/SIGQUIT/SIGILL/SIGTRAP/SIGABRT/SIGBUS/SIGFPE/SIGSEGV/SIGUSR2/SIGTERM — KHÔNG có SIGBREAK), và listener tự chạy lại đúng chuỗi
  *   `callDestroyHook → callBeforeShutdownHook → dispose → callShutdownHook` rồi **phát lại
  *   signal** cho process.
  * - Trên production KHÔNG có ai gọi `close()` bằng tay, còn Coolify gửi SIGTERM mỗi lần
